@@ -20,7 +20,7 @@
         { x: 455, y: 170, w: 48, h: 220 }
       ],
       toxicZones: [
-        { x: 310, y: 220, r: 70, intensity: 11 },
+        { x: 250, y: 155, w: 135, h: 115, intensity: 11 },
         { x: 650, y: 360, r: 75, intensity: 12 }
       ],
       canisters: [

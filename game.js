@@ -48,6 +48,7 @@
       health: MAX_HEALTH,
       careful: false,
       inSafePocket: false,
+      inToxicZone: false,
       exposure: 0
     },
     canisters: [],
@@ -103,6 +104,27 @@
     ctx.textBaseline = "middle";
     ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 1);
     ctx.restore();
+
+    // Small CONTAMINATED label above player when center is inside a toxic zone
+    if (p.inToxicZone) {
+      const labelY = p.y - PLAYER_RADIUS - 11;
+      ctx.save();
+      ctx.font = "bold 10px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const textW = 82;
+      ctx.fillStyle = "rgba(12, 26, 14, 0.86)";
+      ctx.strokeStyle = "#7aff66";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(p.x - textW / 2, labelY - 7, textW, 14, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#a3ff8a";
+      ctx.fillText("CONTAMINATED", p.x, labelY + 0.5);
+      ctx.restore();
+    }
   }
 
   function drawButtons(buttons, mousePos) {
@@ -188,6 +210,7 @@
     state.player.health = MAX_HEALTH;
     state.player.careful = false;
     state.player.inSafePocket = false;
+    state.player.inToxicZone = false;
     state.player.exposure = 0;
 
     state.canisters = lvl.canisters;
@@ -244,10 +267,23 @@
     });
   }
 
+  function isRectZone(zone) {
+    return typeof zone.w === "number" && typeof zone.h === "number";
+  }
+
+  function isPointInZone(px, py, zone) {
+    if (isRectZone(zone)) {
+      return px >= zone.x && px <= zone.x + zone.w && py >= zone.y && py <= zone.y + zone.h;
+    }
+    return dist(px, py, zone.x, zone.y) <= zone.r;
+  }
+
   function getZoneState(zone, t) {
     let zx = zone.x;
     let zy = zone.y;
     let zr = zone.r;
+    let zw = zone.w;
+    let zh = zone.h;
 
     if (zone.patrol) {
       const p = zone.patrol;
@@ -260,10 +296,17 @@
       const pu = zone.pulse;
       const wave = 0.5 + 0.5 * Math.sin(t * pu.speed + (pu.phase || 0));
       const scale = pu.minScale + (pu.maxScale - pu.minScale) * wave;
-      zr = zone.r * scale;
+      if (isRectZone(zone)) {
+        zw = zone.w * scale;
+        zh = zone.h * scale;
+        zx = zone.x + (zone.w - zw) / 2;
+        zy = zone.y + (zone.h - zh) / 2;
+      } else {
+        zr = zone.r * scale;
+      }
     }
 
-    return { x: zx, y: zy, r: zr, intensity: zone.intensity };
+    return { x: zx, y: zy, r: zr, w: zw, h: zh, intensity: zone.intensity };
   }
 
   function circleIntersectsRect(cx, cy, r, rect) {
@@ -389,23 +432,28 @@
       }
     }
 
-    // Calculate toxic exposure (toxicZones + hazards)
+    // Detect accurately whether player center is inside any toxic zone or hazard
+    p.inToxicZone = false;
     let zoneDrain = 0;
     for (let i = 0; i < lvl.toxicZones.length; i++) {
       const z = getZoneState(lvl.toxicZones[i], state.levelTime);
-      const d = dist(p.x, p.y, z.x, z.y);
-      if (d < z.r + PLAYER_RADIUS * 0.6) {
-        const proximity = clamp(1 - d / (z.r + PLAYER_RADIUS * 0.6), 0.25, 1);
-        zoneDrain += z.intensity * proximity;
+      if (isPointInZone(p.x, p.y, z)) {
+        p.inToxicZone = true;
+        if (isRectZone(z)) {
+          zoneDrain += z.intensity;
+        } else {
+          const d = dist(p.x, p.y, z.x, z.y);
+          const proximity = clamp(1 - d / z.r, 0.45, 1);
+          zoneDrain += z.intensity * proximity;
+        }
       }
     }
     if (lvl.hazards) {
       for (let i = 0; i < lvl.hazards.length; i++) {
         const h = getZoneState(lvl.hazards[i], state.levelTime);
-        const d = dist(p.x, p.y, h.x, h.y);
-        if (d < h.r + PLAYER_RADIUS * 0.5) {
-          const proximity = clamp(1 - d / (h.r + PLAYER_RADIUS * 0.5), 0.35, 1);
-          zoneDrain += h.intensity * proximity;
+        if (isPointInZone(p.x, p.y, h)) {
+          p.inToxicZone = true;
+          zoneDrain += h.intensity;
         }
       }
     }
@@ -522,32 +570,72 @@
     }
   }
 
+  function drawRisingBubbles(boundsX, boundsY, boundsW, boundsH, seed) {
+    const bubbleCount = 10;
+    for (let b = 0; b < bubbleCount; b++) {
+      const hash = ((seed + 1) * 37 + b * 73) % 100;
+      const fracX = (hash + 0.5) / 100;
+      const speed = 14 + (b % 4) * 4;
+      const phase = ((b * 0.37 + seed * 0.19) % 1) * boundsH;
+      const yOffset = (state.levelTime * speed + phase) % boundsH;
+      const bx = boundsX + fracX * boundsW + Math.sin(state.levelTime * 1.8 + b) * 4;
+      const by = boundsY + boundsH - yOffset;
+      const br = 2 + (b % 3) * 1.1;
+
+      ctx.fillStyle = "rgba(165, 255, 120, 0.35)";
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(215, 255, 185, 0.45)";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+  }
+
   function drawToxicZones(lvl) {
     for (let i = 0; i < lvl.toxicZones.length; i++) {
       const z = getZoneState(lvl.toxicZones[i], state.levelTime);
-      const grad = ctx.createRadialGradient(z.x, z.y, z.r * 0.1, z.x, z.y, z.r);
-      grad.addColorStop(0, "rgba(132, 255, 68, 0.42)");
-      grad.addColorStop(0.55, "rgba(78, 204, 48, 0.24)");
-      grad.addColorStop(1, "rgba(42, 130, 28, 0)");
+      const isRect = isRectZone(z);
 
-      ctx.fillStyle = grad;
+      ctx.save();
       ctx.beginPath();
-      ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+      if (isRect) {
+        ctx.rect(z.x, z.y, z.w, z.h);
+        ctx.fillStyle = "rgba(64, 214, 72, 0.22)";
+      } else {
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        const grad = ctx.createRadialGradient(z.x, z.y, z.r * 0.1, z.x, z.y, z.r);
+        grad.addColorStop(0, "rgba(110, 245, 75, 0.32)");
+        grad.addColorStop(0.65, "rgba(64, 214, 72, 0.22)");
+        grad.addColorStop(1, "rgba(42, 160, 48, 0.14)");
+        ctx.fillStyle = grad;
+      }
       ctx.fill();
 
-      // Hazard ring
-      ctx.strokeStyle = "rgba(135, 255, 80, 0.28)";
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      ctx.arc(z.x, z.y, z.r * 0.92, 0, Math.PI * 2);
-      ctx.stroke();
+      // Clip rising bubble particles inside the zone
+      ctx.clip();
+      if (isRect) {
+        drawRisingBubbles(z.x, z.y, z.w, z.h, i);
+      } else {
+        drawRisingBubbles(z.x - z.r, z.y - z.r, z.r * 2, z.r * 2, i);
+      }
+      ctx.restore();
 
-      // Inner swirling core indicator
-      const spin = state.levelTime * 1.4 + i;
-      ctx.strokeStyle = "rgba(180, 255, 110, 0.32)";
+      // Dashed warning border
+      ctx.save();
+      ctx.strokeStyle = "rgba(135, 255, 85, 0.72)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -state.levelTime * 14;
       ctx.beginPath();
-      ctx.arc(z.x, z.y, z.r * 0.45, spin, spin + Math.PI * 1.15);
+      if (isRect) {
+        ctx.rect(z.x + 1, z.y + 1, z.w - 2, z.h - 2);
+      } else {
+        ctx.arc(z.x, z.y, z.r - 1, 0, Math.PI * 2);
+      }
       ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -727,6 +815,27 @@
     ctx.fill();
 
     ctx.restore();
+
+    // Small CONTAMINATED label above player when center is inside a toxic zone
+    if (p.inToxicZone) {
+      const labelY = p.y - PLAYER_RADIUS - 11;
+      ctx.save();
+      ctx.font = "bold 10px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const textW = 82;
+      ctx.fillStyle = "rgba(12, 26, 14, 0.86)";
+      ctx.strokeStyle = "#7aff66";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(p.x - textW / 2, labelY - 7, textW, 14, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#a3ff8a";
+      ctx.fillText("CONTAMINATED", p.x, labelY + 0.5);
+      ctx.restore();
+    }
   }
 
   function drawParticlesAndText() {
@@ -761,6 +870,20 @@
 
   function drawDangerVignette() {
     const p = state.player;
+
+    // Green screen-edge tint while inside a toxic zone
+    if (p.inToxicZone) {
+      const greenPulse = 0.22 + 0.08 * Math.sin(state.levelTime * 5);
+      const greenGrad = ctx.createRadialGradient(
+        CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, CANVAS_HEIGHT * 0.28,
+        CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, CANVAS_WIDTH * 0.6
+      );
+      greenGrad.addColorStop(0, "rgba(72, 235, 85, 0)");
+      greenGrad.addColorStop(1, "rgba(72, 235, 85, " + greenPulse + ")");
+      ctx.fillStyle = greenGrad;
+      ctx.fillRect(0, HUD_HEIGHT, CANVAS_WIDTH, CANVAS_HEIGHT - HUD_HEIGHT);
+    }
+
     if (p.filter > 20 && p.health > 40) return;
 
     const severity = p.filter <= 0 ? 0.36 : 0.16;
