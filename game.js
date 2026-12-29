@@ -488,16 +488,16 @@
       p.exposureTimer = EXPOSURE_COUNTDOWN_MAX;
     }
 
-    // Collect canisters
-    for (let i = 0; i < state.canisters.length; i++) {
+    // Collect canisters (+35% filter max 100, +100 score, floating +35, remove canister)
+    for (let i = state.canisters.length - 1; i >= 0; i--) {
       const c = state.canisters[i];
-      if (!c.collected && dist(p.x, p.y, c.x, c.y) <= PLAYER_RADIUS + 13) {
-        c.collected = true;
-        const gained = Math.round(Math.min(p.maxFilter - p.filter, c.amount));
-        p.filter = Math.min(p.maxFilter, p.filter + c.amount);
+      if (dist(p.x, p.y, c.x, c.y) <= PLAYER_RADIUS + 13) {
+        const gain = c.amount || 35;
+        p.filter = Math.min(p.maxFilter, p.filter + gain);
         state.score += 100;
-        spawnBurst(c.x, c.y, "#52f29b", 14);
-        addFloatingText(c.x, c.y - 10, "+" + (gained > 0 ? gained : c.amount) + " FILTER", "#6ff7ae");
+        spawnBurst(c.x, c.y, "#4da6ff", 14);
+        addFloatingText(c.x, c.y - 12, "+" + gain, "#7ec8ff");
+        state.canisters.splice(i, 1);
       }
     }
 
@@ -690,30 +690,52 @@
   function drawCanisters() {
     for (let i = 0; i < state.canisters.length; i++) {
       const c = state.canisters[i];
-      if (c.collected) continue;
 
-      const bob = Math.sin(state.levelTime * 4 + i) * 2.5;
+      const bob = Math.sin(state.levelTime * 3.2 + i) * 3;
       const cy = c.y + bob;
 
-      // Glow
-      ctx.fillStyle = "rgba(82, 242, 155, 0.18)";
+      // Subtle blue glow
+      ctx.fillStyle = "rgba(77, 166, 255, 0.22)";
       ctx.beginPath();
-      ctx.arc(c.x, cy, 15, 0, Math.PI * 2);
+      ctx.arc(c.x, cy, 16, 0, Math.PI * 2);
       ctx.fill();
 
-      // Canister body
-      ctx.fillStyle = "#1c382c";
-      ctx.strokeStyle = "#52f29b";
-      ctx.lineWidth = 1.6;
+      // Blue cylinder body
+      ctx.fillStyle = "#1e6fd9";
+      ctx.fillRect(c.x - 7, cy - 8, 14, 16);
+
+      // Vertical specular highlight
+      ctx.fillStyle = "#66b3ff";
+      ctx.fillRect(c.x - 4, cy - 7, 3, 14);
+
+      // Bottom cylinder ellipse
+      ctx.fillStyle = "#1654a8";
       ctx.beginPath();
-      ctx.roundRect(c.x - 7, cy - 10, 14, 20, 3);
+      ctx.ellipse(c.x, cy + 8, 7, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cylinder outline
+      ctx.strokeStyle = "#0e3b75";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(c.x - 7, cy - 8);
+      ctx.lineTo(c.x - 7, cy + 8);
+      ctx.ellipse(c.x, cy + 8, 7, 3, 0, Math.PI, 0, true);
+      ctx.lineTo(c.x + 7, cy - 8);
+      ctx.stroke();
+
+      // Top cylinder cap ellipse
+      ctx.fillStyle = "#4da6ff";
+      ctx.strokeStyle = "#9ad0ff";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(c.x, cy - 8, 7, 3, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Cap & stripe
-      ctx.fillStyle = "#52f29b";
-      ctx.fillRect(c.x - 4, cy - 12, 8, 3);
-      ctx.fillRect(c.x - 5, cy - 2, 10, 4);
+      // Top valve nozzle
+      ctx.fillStyle = "#cbe4ff";
+      ctx.fillRect(c.x - 2.5, cy - 11.5, 5, 3);
     }
   }
 

@@ -24,8 +24,8 @@
         { x: 650, y: 360, r: 75, intensity: 12 }
       ],
       canisters: [
-        { x: 310, y: 370, amount: 30 },
-        { x: 650, y: 210, amount: 30 }
+        { x: 310, y: 370, amount: 35 },
+        { x: 650, y: 210, amount: 35 }
       ],
       hazards: [
         { type: "spore", x: 540, y: 295, r: 36, intensity: 10 }
@@ -53,7 +53,7 @@
       canisters: [
         { x: 180, y: 440, amount: 35 },
         { x: 450, y: 130, amount: 35 },
-        { x: 760, y: 450, amount: 30 }
+        { x: 760, y: 450, amount: 35 }
       ],
       hazards: [
         {
@@ -190,12 +190,32 @@
     });
   }
 
+  function isInsideAnyWall(x, y, r, walls) {
+    for (let i = 0; i < walls.length; i++) {
+      const w = walls[i];
+      const cx = Math.max(w.x, Math.min(x, w.x + w.w));
+      const cy = Math.max(w.y, Math.min(y, w.y + w.h));
+      if (Math.hypot(x - cx, y - cy) < r) return true;
+    }
+    return false;
+  }
+
   /**
    * Returns a fresh, deep-copied level object with all runtime state reset.
    */
   function loadLevel(index) {
     const template = LEVELS[index];
     if (!template) return null;
+
+    const walls = cloneArray(template.walls);
+    const canisters = cloneArray(template.canisters)
+      .filter(function (c) {
+        return !isInsideAnyWall(c.x, c.y, 12, walls);
+      })
+      .map(function (c) {
+        c.collected = false;
+        return c;
+      });
 
     return {
       id: template.id,
@@ -205,12 +225,9 @@
       timeLimit: template.timeLimit,
       maxFilter: template.maxFilter,
       baseDrain: template.baseDrain,
-      walls: cloneArray(template.walls),
+      walls: walls,
       toxicZones: cloneArray(template.toxicZones),
-      canisters: cloneArray(template.canisters).map(function (c) {
-        c.collected = false;
-        return c;
-      }),
+      canisters: canisters,
       hazards: cloneArray(template.hazards),
       safePockets: cloneArray(template.safePockets)
     };
