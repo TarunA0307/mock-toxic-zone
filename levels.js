@@ -2,224 +2,220 @@
   "use strict";
 
   /**
-   * 5 hand-crafted survival levels in 960x540 coordinate space.
-   * - baseDrain: ambient filter drain per second everywhere outside clean-air pockets
-   * - toxicZones:
-   *     static: { x, y, r, intensity }
-   *     drifting: optional patrol { ax, ay, bx, by, speed, phase }
-   *     pulsing: optional pulse { minScale, maxScale, speed, phase }
-   * - safePockets: clean-air scrubber vents { x, y, r, recharge }
-   * - canisters: filter cartridges { x, y, amount }
-   * - walls: solid AABB obstacles { x, y, w, h }
+   * 5 level definitions for Toxic Zone (960x540 arena, 50px top HUD).
+   * Each level stores:
+   * - name, start, exit, timeLimit
+   * - walls, toxicZones, canisters, hazards, safePockets
    */
-  global.TOXIC_LEVELS = [
+  const LEVELS = [
     {
       id: 1,
-      name: "SECTOR 01 // PERIMETER BREACH",
-      subtitle: "Cross the outer yard. Collect filter canisters and reach the airlock.",
+      name: "SECTOR 01 // PERIMETER",
+      start: { x: 75, y: 295 },
+      exit: { x: 885, y: 295, r: 24 },
+      timeLimit: 45,
       maxFilter: 100,
-      baseDrain: 2.2,
-      spawn: { x: 70, y: 290 },
-      exit: { x: 890, y: 290, r: 24 },
+      baseDrain: 2.0,
       walls: [
         { x: 455, y: 170, w: 48, h: 220 }
       ],
       toxicZones: [
-        { x: 345, y: 175, r: 78, intensity: 11 },
-        { x: 345, y: 405, r: 82, intensity: 12 },
-        { x: 585, y: 290, r: 92, intensity: 13 },
-        { x: 790, y: 185, r: 65, intensity: 10 }
-      ],
-      safePockets: [
-        { x: 130, y: 290, r: 42, recharge: 8 }
+        { x: 310, y: 220, r: 70, intensity: 11 },
+        { x: 650, y: 360, r: 75, intensity: 12 }
       ],
       canisters: [
-        { x: 345, y: 290, amount: 30 },
-        { x: 585, y: 125, amount: 35 },
-        { x: 790, y: 410, amount: 30 }
+        { x: 310, y: 370, amount: 30 },
+        { x: 650, y: 210, amount: 30 }
+      ],
+      hazards: [
+        { type: "spore", x: 540, y: 295, r: 36, intensity: 10 }
+      ],
+      safePockets: [
+        { x: 150, y: 295, r: 36, recharge: 10 }
       ]
     },
     {
       id: 2,
-      name: "SECTOR 02 // RUINED CONDUIT",
-      subtitle: "Navigate the containment maze. Heavy spores linger near choke points.",
+      name: "SECTOR 02 // CONDUIT",
+      start: { x: 75, y: 130 },
+      exit: { x: 885, y: 450, r: 24 },
+      timeLimit: 50,
       maxFilter: 100,
-      baseDrain: 2.8,
-      spawn: { x: 68, y: 120 },
-      exit: { x: 890, y: 455, r: 24 },
+      baseDrain: 2.5,
       walls: [
-        { x: 160, y: 60, w: 28, h: 310 },
-        { x: 160, y: 440, w: 28, h: 80 },
-        { x: 320, y: 160, w: 28, h: 360 },
-        { x: 480, y: 60, w: 28, h: 310 },
-        { x: 640, y: 170, w: 28, h: 350 },
-        { x: 780, y: 60, w: 28, h: 290 }
+        { x: 280, y: 90, w: 40, h: 260 },
+        { x: 620, y: 210, w: 40, h: 260 }
       ],
       toxicZones: [
-        { x: 245, y: 390, r: 72, intensity: 13 },
-        { x: 405, y: 150, r: 75, intensity: 14 },
-        { x: 405, y: 340, r: 68, intensity: 12 },
-        { x: 560, y: 410, r: 78, intensity: 14 },
-        { x: 715, y: 165, r: 70, intensity: 13 },
-        { x: 850, y: 320, r: 62, intensity: 12 }
-      ],
-      safePockets: [
-        { x: 245, y: 120, r: 36, recharge: 10 },
-        { x: 560, y: 135, r: 36, recharge: 10 }
+        { x: 450, y: 290, r: 80, intensity: 13 },
+        { x: 760, y: 220, r: 65, intensity: 12 }
       ],
       canisters: [
-        { x: 100, y: 465, amount: 30 },
-        { x: 405, y: 470, amount: 35 },
-        { x: 560, y: 270, amount: 30 },
-        { x: 715, y: 465, amount: 35 }
+        { x: 180, y: 440, amount: 35 },
+        { x: 450, y: 130, amount: 35 },
+        { x: 760, y: 450, amount: 30 }
+      ],
+      hazards: [
+        {
+          type: "cloud",
+          x: 450, y: 420, r: 42, intensity: 12,
+          patrol: { ax: 360, ay: 420, bx: 540, by: 420, speed: 0.7, phase: 0 }
+        }
+      ],
+      safePockets: [
+        { x: 200, y: 130, r: 34, recharge: 10 }
       ]
     },
     {
       id: 3,
-      name: "SECTOR 03 // VENTURI JUNCTION",
-      subtitle: "Drifting gas clouds sweep the floor. Use scrubber vents to recover.",
+      name: "SECTOR 03 // JUNCTION",
+      start: { x: 75, y: 450 },
+      exit: { x: 885, y: 130, r: 24 },
+      timeLimit: 55,
       maxFilter: 100,
-      baseDrain: 3.2,
-      spawn: { x: 70, y: 460 },
-      exit: { x: 890, y: 115, r: 24 },
+      baseDrain: 2.8,
       walls: [
-        { x: 200, y: 230, w: 180, h: 28 },
-        { x: 200, y: 258, w: 28, h: 150 },
-        { x: 470, y: 110, w: 28, h: 180 },
-        { x: 470, y: 360, w: 28, h: 160 },
-        { x: 640, y: 230, w: 180, h: 28 },
-        { x: 792, y: 258, w: 28, h: 150 }
+        { x: 300, y: 260, w: 180, h: 36 },
+        { x: 520, y: 140, w: 36, h: 220 }
       ],
       toxicZones: [
-        {
-          x: 310, y: 150, r: 72, intensity: 15,
-          patrol: { ax: 240, ay: 140, bx: 410, by: 140, speed: 0.55, phase: 0 }
-        },
-        {
-          x: 350, y: 410, r: 74, intensity: 15,
-          patrol: { ax: 280, ay: 430, bx: 420, by: 330, speed: 0.65, phase: 1.4 }
-        },
-        {
-          x: 565, y: 290, r: 80, intensity: 16,
-          patrol: { ax: 565, ay: 145, bx: 565, by: 445, speed: 0.5, phase: 0.7 }
-        },
-        { x: 715, y: 360, r: 72, intensity: 14 },
-        { x: 810, y: 165, r: 58, intensity: 13 }
-      ],
-      safePockets: [
-        { x: 295, y: 315, r: 38, recharge: 12 },
-        { x: 695, y: 150, r: 38, recharge: 12 }
+        { x: 240, y: 170, r: 70, intensity: 13 },
+        { x: 680, y: 340, r: 80, intensity: 14 }
       ],
       canisters: [
-        { x: 110, y: 140, amount: 35 },
-        { x: 390, y: 290, amount: 30 },
-        { x: 565, y: 105, amount: 35 },
-        { x: 720, y: 465, amount: 35 }
+        { x: 140, y: 140, amount: 35 },
+        { x: 440, y: 430, amount: 35 },
+        { x: 750, y: 450, amount: 35 }
+      ],
+      hazards: [
+        {
+          type: "vent",
+          x: 680, y: 180, r: 44, intensity: 14,
+          pulse: { minScale: 0.7, maxScale: 1.25, speed: 1.4, phase: 0 }
+        }
+      ],
+      safePockets: [
+        { x: 390, y: 180, r: 34, recharge: 11 }
       ]
     },
     {
       id: 4,
-      name: "SECTOR 04 // REACTOR SPILLWAY",
-      subtitle: "Pulsing coolant vents surge with toxic vapor. Time your crossings.",
+      name: "SECTOR 04 // SPILLWAY",
+      start: { x: 75, y: 295 },
+      exit: { x: 885, y: 295, r: 24 },
+      timeLimit: 60,
       maxFilter: 95,
-      baseDrain: 3.6,
-      spawn: { x: 68, y: 290 },
-      exit: { x: 892, y: 290, r: 24 },
+      baseDrain: 3.2,
       walls: [
-        { x: 165, y: 140, w: 28, h: 110 },
-        { x: 165, y: 330, w: 28, h: 110 },
-        { x: 335, y: 60, w: 28, h: 170 },
-        { x: 335, y: 350, w: 28, h: 170 },
-        { x: 520, y: 185, w: 32, h: 210 },
-        { x: 695, y: 60, w: 28, h: 165 },
-        { x: 695, y: 355, w: 28, h: 165 }
+        { x: 260, y: 120, w: 36, h: 190 },
+        { x: 480, y: 250, w: 36, h: 220 },
+        { x: 700, y: 110, w: 36, h: 190 }
       ],
       toxicZones: [
+        { x: 380, y: 220, r: 75, intensity: 15 },
+        { x: 600, y: 360, r: 75, intensity: 15 }
+      ],
+      canisters: [
+        { x: 170, y: 130, amount: 35 },
+        { x: 380, y: 440, amount: 35 },
+        { x: 600, y: 130, amount: 35 },
+        { x: 800, y: 440, amount: 35 }
+      ],
+      hazards: [
         {
-          x: 255, y: 290, r: 76, intensity: 17,
-          pulse: { minScale: 0.65, maxScale: 1.28, speed: 1.35, phase: 0 }
+          type: "cloud",
+          x: 380, y: 320, r: 42, intensity: 14,
+          patrol: { ax: 330, ay: 320, bx: 440, by: 320, speed: 0.85, phase: 0 }
         },
         {
-          x: 430, y: 155, r: 72, intensity: 16,
-          pulse: { minScale: 0.7, maxScale: 1.25, speed: 1.5, phase: 1.5 }
-        },
-        {
-          x: 430, y: 425, r: 72, intensity: 16,
-          pulse: { minScale: 0.7, maxScale: 1.25, speed: 1.5, phase: 3.1 }
-        },
-        {
-          x: 615, y: 290, r: 84, intensity: 18,
-          patrol: { ax: 615, ay: 145, bx: 615, by: 435, speed: 0.65, phase: 0.5 }
-        },
-        {
-          x: 800, y: 290, r: 74, intensity: 17,
-          pulse: { minScale: 0.6, maxScale: 1.3, speed: 1.6, phase: 0.9 }
+          type: "vent",
+          x: 790, y: 295, r: 46, intensity: 15,
+          pulse: { minScale: 0.65, maxScale: 1.25, speed: 1.5, phase: 1.0 }
         }
       ],
       safePockets: [
-        { x: 255, y: 115, r: 34, recharge: 13 },
-        { x: 435, y: 290, r: 34, recharge: 13 },
-        { x: 795, y: 115, r: 34, recharge: 13 }
-      ],
-      canisters: [
-        { x: 110, y: 105, amount: 30 },
-        { x: 255, y: 465, amount: 35 },
-        { x: 615, y: 100, amount: 35 },
-        { x: 795, y: 465, amount: 35 }
+        { x: 590, y: 240, r: 34, recharge: 12 }
       ]
     },
     {
       id: 5,
-      name: "SECTOR 05 // CORE EVACUATION",
-      subtitle: "Final lockdown. Push through the core leak to reach the last airlock.",
+      name: "SECTOR 05 // REACTOR CORE",
+      start: { x: 75, y: 130 },
+      exit: { x: 885, y: 450, r: 24 },
+      timeLimit: 65,
       maxFilter: 90,
-      baseDrain: 4.0,
-      spawn: { x: 65, y: 115 },
-      exit: { x: 895, y: 455, r: 24 },
+      baseDrain: 3.5,
       walls: [
-        { x: 155, y: 60, w: 26, h: 250 },
-        { x: 155, y: 385, w: 26, h: 135 },
-        { x: 305, y: 185, w: 26, h: 270 },
-        { x: 455, y: 60, w: 26, h: 240 },
-        { x: 455, y: 370, w: 26, h: 150 },
-        { x: 615, y: 145, w: 26, h: 270 },
-        { x: 765, y: 60, w: 26, h: 230 },
-        { x: 765, y: 360, w: 26, h: 160 }
+        { x: 230, y: 90, w: 34, h: 240 },
+        { x: 440, y: 220, w: 34, h: 250 },
+        { x: 660, y: 90, w: 34, h: 240 }
       ],
       toxicZones: [
+        { x: 340, y: 295, r: 78, intensity: 16 },
+        { x: 550, y: 210, r: 78, intensity: 16 },
+        { x: 770, y: 340, r: 75, intensity: 16 }
+      ],
+      canisters: [
+        { x: 140, y: 450, amount: 35 },
+        { x: 340, y: 130, amount: 35 },
+        { x: 550, y: 450, amount: 35 },
+        { x: 770, y: 140, amount: 35 }
+      ],
+      hazards: [
         {
-          x: 235, y: 210, r: 70, intensity: 17,
-          patrol: { ax: 235, ay: 125, bx: 235, by: 360, speed: 0.7, phase: 0 }
+          type: "cloud",
+          x: 340, y: 410, r: 44, intensity: 15,
+          patrol: { ax: 290, ay: 410, bx: 400, by: 410, speed: 0.9, phase: 0 }
         },
         {
-          x: 385, y: 330, r: 74, intensity: 18,
-          pulse: { minScale: 0.65, maxScale: 1.25, speed: 1.5, phase: 0.6 }
-        },
-        {
-          x: 535, y: 180, r: 74, intensity: 18,
-          patrol: { ax: 535, ay: 110, bx: 535, by: 420, speed: 0.75, phase: 1.8 }
-        },
-        {
-          x: 690, y: 310, r: 76, intensity: 19,
-          pulse: { minScale: 0.65, maxScale: 1.28, speed: 1.65, phase: 2.1 }
-        },
-        {
-          x: 840, y: 265, r: 72, intensity: 18,
-          patrol: { ax: 840, ay: 145, bx: 840, by: 390, speed: 0.75, phase: 0.9 }
+          type: "vent",
+          x: 550, y: 330, r: 46, intensity: 16,
+          pulse: { minScale: 0.65, maxScale: 1.28, speed: 1.6, phase: 0.8 }
         }
       ],
       safePockets: [
-        { x: 235, y: 465, r: 34, recharge: 14 },
-        { x: 535, y: 465, r: 34, recharge: 14 },
-        { x: 690, y: 110, r: 34, recharge: 14 }
-      ],
-      canisters: [
-        { x: 95, y: 465, amount: 35 },
-        { x: 385, y: 110, amount: 35 },
-        { x: 535, y: 310, amount: 35 },
-        { x: 690, y: 465, amount: 35 },
-        { x: 850, y: 105, amount: 35 }
+        { x: 150, y: 280, r: 34, recharge: 13 },
+        { x: 650, y: 450, r: 34, recharge: 13 }
       ]
     }
   ];
+
+  function cloneArray(items) {
+    if (!Array.isArray(items)) return [];
+    return items.map(function (item) {
+      return Object.assign({}, item, {
+        patrol: item.patrol ? Object.assign({}, item.patrol) : undefined,
+        pulse: item.pulse ? Object.assign({}, item.pulse) : undefined
+      });
+    });
+  }
+
+  /**
+   * Returns a fresh, deep-copied level object with all runtime state reset.
+   */
+  function loadLevel(index) {
+    const template = LEVELS[index];
+    if (!template) return null;
+
+    return {
+      id: template.id,
+      name: template.name,
+      start: { x: template.start.x, y: template.start.y },
+      exit: { x: template.exit.x, y: template.exit.y, r: template.exit.r },
+      timeLimit: template.timeLimit,
+      maxFilter: template.maxFilter,
+      baseDrain: template.baseDrain,
+      walls: cloneArray(template.walls),
+      toxicZones: cloneArray(template.toxicZones),
+      canisters: cloneArray(template.canisters).map(function (c) {
+        c.collected = false;
+        return c;
+      }),
+      hazards: cloneArray(template.hazards),
+      safePockets: cloneArray(template.safePockets)
+    };
+  }
+
+  global.LEVELS = LEVELS;
+  global.loadLevel = loadLevel;
 })(window);

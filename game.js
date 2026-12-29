@@ -13,7 +13,8 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
-  const levels = window.TOXIC_LEVELS || [];
+  const levels = window.LEVELS || [];
+  const createFreshLevel = window.loadLevel;
 
   const STATES = {
     MENU: "menu",
@@ -30,10 +31,12 @@
 
   const state = {
     levelIndex: 0,
+    currentLevel: null,
     levelTime: 0,
     totalTime: 0,
     score: 0,
     lastTime: 0,
+    gameOverReason: "",
     player: {
       x: 0,
       y: 0,
@@ -154,19 +157,21 @@
   }
 
   function loadLevel(index) {
-    const lvl = levels[index];
+    const lvl = typeof createFreshLevel === "function" ? createFreshLevel(index) : null;
     if (!lvl) {
       stateManager.setState(STATES.WIN);
       return;
     }
 
     state.levelIndex = index;
+    state.currentLevel = lvl;
     state.levelTime = 0;
+    state.gameOverReason = "";
     state.particles = [];
     state.floatingTexts = [];
 
-    state.player.x = lvl.spawn.x;
-    state.player.y = lvl.spawn.y;
+    state.player.x = lvl.start.x;
+    state.player.y = lvl.start.y;
     state.player.vx = 0;
     state.player.vy = 0;
     state.player.angle = 0;
@@ -177,9 +182,7 @@
     state.player.inSafePocket = false;
     state.player.exposure = 0;
 
-    state.canisters = lvl.canisters.map(function (c) {
-      return { x: c.x, y: c.y, amount: c.amount, collected: false };
-    });
+    state.canisters = lvl.canisters;
 
     initAmbientSpores();
   }
@@ -333,10 +336,16 @@
   }
 
   function updatePlaying(dt) {
-    const lvl = levels[state.levelIndex];
+    const lvl = state.currentLevel;
     const p = state.player;
     state.levelTime += dt;
     state.totalTime += dt;
+
+    if (lvl.timeLimit && state.levelTime >= lvl.timeLimit) {
+      state.gameOverReason = "Containment lockdown timer expired in Sector " + (state.levelIndex + 1) + ".";
+      stateManager.setState(STATES.GAME_OVER);
+      return;
+    }
 
     // Input vector
     let ix = 0;
@@ -372,7 +381,7 @@
       }
     }
 
-    // Calculate toxic exposure
+    // Calculate toxic exposure (toxicZones + hazards)
     let zoneDrain = 0;
     for (let i = 0; i < lvl.toxicZones.length; i++) {
       const z = getZoneState(lvl.toxicZones[i], state.levelTime);
@@ -380,6 +389,16 @@
       if (d < z.r + PLAYER_RADIUS * 0.6) {
         const proximity = clamp(1 - d / (z.r + PLAYER_RADIUS * 0.6), 0.25, 1);
         zoneDrain += z.intensity * proximity;
+      }
+    }
+    if (lvl.hazards) {
+      for (let i = 0; i < lvl.hazards.length; i++) {
+        const h = getZoneState(lvl.hazards[i], state.levelTime);
+        const d = dist(p.x, p.y, h.x, h.y);
+        if (d < h.r + PLAYER_RADIUS * 0.5) {
+          const proximity = clamp(1 - d / (h.r + PLAYER_RADIUS * 0.5), 0.35, 1);
+          zoneDrain += h.intensity * proximity;
+        }
       }
     }
 
@@ -416,6 +435,7 @@
     // Check death
     if (p.health <= 0) {
       spawnBurst(p.x, p.y, "#ff5566", 24);
+      state.gameOverReason = "Toxic exposure overwhelmed your suit in Sector " + (state.levelIndex + 1) + ".";
       stateManager.setState(STATES.GAME_OVER);
       return;
     }
@@ -782,15 +802,16 @@
       : "TOXICITY: " + p.exposure.toFixed(1) + "/s" + (p.careful ? " [CAREFUL]" : "");
     ctx.fillText(statusText, CANVAS_WIDTH / 2 - 20, 38);
 
-    // Right stats & controls (shifted left of Pause button)
+    // Right stats & time limit (shifted left of Pause button)
     const remainingCanisters = state.canisters.filter(function (c) {
       return !c.collected;
     }).length;
+    const timeLeft = lvl.timeLimit ? Math.max(0, lvl.timeLimit - state.levelTime) : 0;
     ctx.textAlign = "right";
-    ctx.fillStyle = "#bfe0d1";
+    ctx.fillStyle = timeLeft <= 10 ? "#ff6b78" : "#bfe0d1";
     ctx.font = "bold 12px monospace";
     ctx.fillText(
-      "LVL " + (state.levelIndex + 1) + "/" + levels.length + "  |  CANISTERS: " + remainingCanisters,
+      "LVL " + (state.levelIndex + 1) + "/" + levels.length + "  |  TIME: " + timeLeft.toFixed(1) + "s  |  CANISTERS: " + remainingCanisters,
       CANVAS_WIDTH - 104,
       20
     );
@@ -799,10 +820,35 @@
     ctx.fillText("WASD/Arrows: Move | Shift: Careful | P: Pause | R: Restart", CANVAS_WIDTH - 104, 38);
   }
 
+  function drawHazards(lvl) {
+    if (!lvl.hazards) return;
+    for (let i = 0; i < lvl.hazards.length; i++) {
+      const h = getZoneState(lvl.hazards[i], state.levelTime);
+      const grad = ctx.createRadialGradient(h.x, h.y, 3, h.x, h.y, h.r);
+      grad.addColorStop(0, "rgba(245, 190, 55, 0.45)");
+      grad.addColorStop(0.65, "rgba(180, 220, 45, 0.22)");
+      grad.addColorStop(1, "rgba(140, 180, 30, 0)");
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(245, 190, 55, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r * 0.85, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
   function drawWorld(lvl) {
     drawBackgroundGrid();
     drawSafePockets(lvl);
     drawToxicZones(lvl);
+    drawHazards(lvl);
     drawExit(lvl);
     drawWalls(lvl);
     drawCanisters();
@@ -876,11 +922,12 @@
         updateParticles(dt);
       },
       draw: function () {
-        const previewLvl = levels[0];
+        const previewLvl = state.currentLevel || levels[0];
         if (previewLvl) {
           drawBackgroundGrid();
           drawSafePockets(previewLvl);
           drawToxicZones(previewLvl);
+          drawHazards(previewLvl);
           drawExit(previewLvl);
           drawWalls(previewLvl);
           drawCanisters();
@@ -928,11 +975,12 @@
         updateParticles(dt);
       },
       draw: function () {
-        const previewLvl = levels[0];
+        const previewLvl = state.currentLevel || levels[0];
         if (previewLvl) {
           drawBackgroundGrid();
           drawSafePockets(previewLvl);
           drawToxicZones(previewLvl);
+          drawHazards(previewLvl);
           drawExit(previewLvl);
           drawWalls(previewLvl);
           drawCanisters();
@@ -984,7 +1032,7 @@
         updatePlaying(dt);
       },
       draw: function () {
-        const lvl = levels[state.levelIndex];
+        const lvl = state.currentLevel;
         drawWorld(lvl);
         drawButtons(this.buttons, mouse);
       }
@@ -1028,7 +1076,7 @@
         // Frozen while paused
       },
       draw: function () {
-        const lvl = levels[state.levelIndex];
+        const lvl = state.currentLevel;
         drawWorld(lvl);
         drawModalPanel(
           "MISSION PAUSED",
@@ -1069,7 +1117,7 @@
         updateParticles(dt);
       },
       draw: function () {
-        const lvl = levels[state.levelIndex];
+        const lvl = state.currentLevel;
         drawWorld(lvl);
         drawModalPanel(
           "AIRLOCK REACHED",
@@ -1110,11 +1158,11 @@
         updateParticles(dt);
       },
       draw: function () {
-        const lvl = levels[state.levelIndex];
+        const lvl = state.currentLevel;
         drawWorld(lvl);
         drawModalPanel(
           "RESPIRATOR FAILURE",
-          "Toxic exposure overwhelmed your suit in Sector " + (state.levelIndex + 1) + ".",
+          state.gameOverReason || ("Toxic exposure overwhelmed your suit in Sector " + (state.levelIndex + 1) + "."),
           "Collect canisters or use cyan O2 vents to survive.",
           "#ff5566",
           560,
@@ -1151,7 +1199,7 @@
         updateParticles(dt);
       },
       draw: function () {
-        const lvl = levels[state.levelIndex];
+        const lvl = state.currentLevel;
         drawWorld(lvl);
         drawModalPanel(
           "EXTRACTION COMPLETE",
