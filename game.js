@@ -8,6 +8,7 @@
   const PLAYER_SPEED = 200;
   const CAREFUL_WALK_MULTIPLIER = 0.5;
   const FILTER_DRAIN_PER_SEC = 12;
+  const CLOUD_DRAIN_PER_SEC = 20;
   const EXPOSURE_COUNTDOWN_MAX = 3;
   const MAX_HEALTH = 100;
 
@@ -62,6 +63,7 @@
       careful: false,
       inSafePocket: false,
       inToxicZone: false,
+      inCloud: false,
       exposure: 0,
       exposureActive: false,
       exposureTimer: EXPOSURE_COUNTDOWN_MAX
@@ -119,27 +121,6 @@
     ctx.textBaseline = "middle";
     ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 1);
     ctx.restore();
-
-    // Small CONTAMINATED label above player when center is inside a toxic zone
-    if (p.inToxicZone) {
-      const labelY = p.y - PLAYER_RADIUS - 11;
-      ctx.save();
-      ctx.font = "bold 10px monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      const textW = 82;
-      ctx.fillStyle = "rgba(12, 26, 14, 0.86)";
-      ctx.strokeStyle = "#7aff66";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(p.x - textW / 2, labelY - 7, textW, 14, 3);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = "#a3ff8a";
-      ctx.fillText("CONTAMINATED", p.x, labelY + 0.5);
-      ctx.restore();
-    }
   }
 
   function drawButtons(buttons, mousePos) {
@@ -229,6 +210,7 @@
     state.player.careful = false;
     state.player.inSafePocket = false;
     state.player.inToxicZone = false;
+    state.player.inCloud = false;
     state.player.exposure = 0;
     state.player.exposureActive = false;
     state.player.exposureTimer = EXPOSURE_COUNTDOWN_MAX;
@@ -458,36 +440,39 @@
     }
 
     // Detect accurately whether player center is inside any toxic zone or hazard
+    // Use the highest drain rate when areas overlap (12%/s static zone, 20%/s drifting cloud)
     p.inToxicZone = false;
-    let zoneDrain = 0;
+    p.inCloud = false;
+    let maxDrainRate = 0;
+
     for (let i = 0; i < lvl.toxicZones.length; i++) {
       const z = getZoneState(lvl.toxicZones[i], state.levelTime);
       if (isPointInZone(p.x, p.y, z)) {
         p.inToxicZone = true;
-        if (isRectZone(z)) {
-          zoneDrain += z.intensity;
-        } else {
-          const d = dist(p.x, p.y, z.x, z.y);
-          const proximity = clamp(1 - d / z.r, 0.45, 1);
-          zoneDrain += z.intensity * proximity;
-        }
+        maxDrainRate = Math.max(maxDrainRate, FILTER_DRAIN_PER_SEC);
       }
     }
     if (lvl.hazards) {
       for (let i = 0; i < lvl.hazards.length; i++) {
-        const h = getZoneState(lvl.hazards[i], state.levelTime);
+        const rawH = lvl.hazards[i];
+        const h = getZoneState(rawH, state.levelTime);
         if (isPointInZone(p.x, p.y, h)) {
           p.inToxicZone = true;
-          zoneDrain += h.intensity;
+          if (rawH.type === "cloud") {
+            p.inCloud = true;
+            maxDrainRate = Math.max(maxDrainRate, CLOUD_DRAIN_PER_SEC);
+          } else {
+            maxDrainRate = Math.max(maxDrainRate, FILTER_DRAIN_PER_SEC);
+          }
         }
       }
     }
 
-    // Filter drains 12% per second only when inside a toxic zone; unchanged in clean air
+    // Filter drains at maxDrainRate only when inside a toxic zone/cloud; unchanged in clean air
     if (p.inToxicZone) {
-      p.exposure = FILTER_DRAIN_PER_SEC;
+      p.exposure = maxDrainRate;
       if (p.filter > 0) {
-        p.filter = Math.max(0, p.filter - FILTER_DRAIN_PER_SEC * dt);
+        p.filter = Math.max(0, p.filter - maxDrainRate * dt);
         p.exposureActive = false;
         p.exposureTimer = EXPOSURE_COUNTDOWN_MAX;
       } else {
@@ -896,15 +881,15 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const textW = 82;
-      ctx.fillStyle = "rgba(12, 26, 14, 0.86)";
-      ctx.strokeStyle = "#7aff66";
+      ctx.fillStyle = p.inCloud ? "rgba(28, 12, 36, 0.88)" : "rgba(12, 26, 14, 0.86)";
+      ctx.strokeStyle = p.inCloud ? "#d98eff" : "#7aff66";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.roundRect(p.x - textW / 2, labelY - 7, textW, 14, 3);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#a3ff8a";
+      ctx.fillStyle = p.inCloud ? "#f0c4ff" : "#a3ff8a";
       ctx.fillText("CONTAMINATED", p.x, labelY + 0.5);
       ctx.restore();
     }
@@ -943,16 +928,17 @@
   function drawDangerVignette() {
     const p = state.player;
 
-    // Green screen-edge tint while inside a toxic zone
+    // Screen-edge tint while inside a toxic zone or purple gas cloud
     if (p.inToxicZone) {
-      const greenPulse = 0.22 + 0.08 * Math.sin(state.levelTime * 5);
-      const greenGrad = ctx.createRadialGradient(
+      const tintPulse = 0.22 + 0.08 * Math.sin(state.levelTime * 5);
+      const rgb = p.inCloud ? "178, 72, 245" : "72, 235, 85";
+      const tintGrad = ctx.createRadialGradient(
         CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, CANVAS_HEIGHT * 0.28,
         CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, CANVAS_WIDTH * 0.6
       );
-      greenGrad.addColorStop(0, "rgba(72, 235, 85, 0)");
-      greenGrad.addColorStop(1, "rgba(72, 235, 85, " + greenPulse + ")");
-      ctx.fillStyle = greenGrad;
+      tintGrad.addColorStop(0, "rgba(" + rgb + ", 0)");
+      tintGrad.addColorStop(1, "rgba(" + rgb + ", " + tintPulse + ")");
+      ctx.fillStyle = tintGrad;
       ctx.fillRect(0, HUD_HEIGHT, CANVAS_WIDTH, CANVAS_HEIGHT - HUD_HEIGHT);
     }
 
@@ -1074,24 +1060,72 @@
   function drawHazards(lvl) {
     if (!lvl.hazards) return;
     for (let i = 0; i < lvl.hazards.length; i++) {
-      const h = getZoneState(lvl.hazards[i], state.levelTime);
-      const grad = ctx.createRadialGradient(h.x, h.y, 3, h.x, h.y, h.r);
-      grad.addColorStop(0, "rgba(245, 190, 55, 0.45)");
-      grad.addColorStop(0.65, "rgba(180, 220, 45, 0.22)");
-      grad.addColorStop(1, "rgba(140, 180, 30, 0)");
+      const rawH = lvl.hazards[i];
+      const h = getZoneState(rawH, state.levelTime);
+      const isCloud = rawH.type === "cloud";
 
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
-      ctx.fill();
+      if (isCloud) {
+        // Subtle patrol path track for drifting clouds
+        if (rawH.patrol) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(185, 110, 255, 0.18)";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 6]);
+          ctx.beginPath();
+          ctx.moveTo(rawH.patrol.ax, rawH.patrol.ay);
+          ctx.lineTo(rawH.patrol.bx, rawH.patrol.by);
+          ctx.stroke();
+          ctx.restore();
+        }
 
-      ctx.strokeStyle = "rgba(245, 190, 55, 0.45)";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, h.r * 0.85, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
+        // Purple drifting gas cloud fill
+        const grad = ctx.createRadialGradient(h.x, h.y, h.r * 0.12, h.x, h.y, h.r);
+        grad.addColorStop(0, "rgba(190, 90, 255, 0.44)");
+        grad.addColorStop(0.6, "rgba(148, 52, 230, 0.28)");
+        grad.addColorStop(1, "rgba(105, 28, 180, 0.12)");
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Swirling purple gas wisps inside cloud
+        const spin = state.levelTime * 1.8 + i;
+        ctx.strokeStyle = "rgba(225, 165, 255, 0.45)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r * 0.52, spin, spin + Math.PI * 1.1);
+        ctx.stroke();
+
+        // Dashed purple warning border
+        ctx.save();
+        ctx.strokeStyle = "rgba(215, 135, 255, 0.8)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.lineDashOffset = -state.levelTime * 16;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r - 1, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const grad = ctx.createRadialGradient(h.x, h.y, 3, h.x, h.y, h.r);
+        grad.addColorStop(0, "rgba(245, 190, 55, 0.45)");
+        grad.addColorStop(0.65, "rgba(180, 220, 45, 0.22)");
+        grad.addColorStop(1, "rgba(140, 180, 30, 0)");
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(245, 190, 55, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r * 0.85, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
   }
 
