@@ -1019,31 +1019,27 @@
     ctx.font = "bold 12px monospace";
     ctx.fillText("SCORE: " + state.score, 14, 40, 196);
 
-    // Center Zone (x: 230..650): Level number out of 5 + Level name + P/R reminder
+    // Center Zone (x: 225..615): Level number out of 5 + Level name
     ctx.textAlign = "center";
     ctx.fillStyle = "#e6f5ee";
     ctx.font = "bold 13px monospace";
     ctx.fillText(
       "LEVEL " + (state.levelIndex + 1) + "/" + levels.length + "  •  " + lvl.name,
-      450,
-      20,
-      400
+      420,
+      29,
+      380
     );
 
-    ctx.fillStyle = "#7a948a";
-    ctx.font = "11px monospace";
-    ctx.fillText("P: Pause   |   R: Restart", 450, 39, 360);
-
-    // Right Zone (x: 660..856): Time left + Canisters remaining
+    // Right Zone (x: 625..786): Time left + Canisters remaining (clear of Pause/Restart buttons)
     const timeLeft = state.timeLeft;
     ctx.textAlign = "right";
     ctx.fillStyle = timeLeft <= 10 ? "#ff6b78" : "#d9ece3";
     ctx.font = "bold 12px monospace";
-    ctx.fillText("TIME LEFT: " + timeLeft.toFixed(1) + "s", 856, 20, 185);
+    ctx.fillText("TIME LEFT: " + timeLeft.toFixed(1) + "s", 786, 20, 160);
 
     ctx.fillStyle = "#7ec8ff";
     ctx.font = "11px monospace";
-    ctx.fillText("CANISTERS: " + state.canisters.length, 856, 39, 185);
+    ctx.fillText("CANISTERS: " + state.canisters.length, 786, 39, 160);
   }
 
   function drawHazards(lvl) {
@@ -1242,16 +1238,27 @@
     [STATES.PLAYING]: {
       buttons: [
         createButton({
-          x: CANVAS_WIDTH - 92,
+          x: 800,
           y: 10,
-          w: 76,
+          w: 68,
           h: 30,
           label: "PAUSE",
           accent: "#5ce1e6",
-          font: "bold 12px monospace",
+          font: "bold 11px monospace",
           onClick: function () {
+            clearKeys();
             stateManager.setState(STATES.PAUSED);
           }
+        }),
+        createButton({
+          x: 876,
+          y: 10,
+          w: 72,
+          h: 30,
+          label: "RESTART",
+          accent: "#f5b041",
+          font: "bold 11px monospace",
+          onClick: retryLevel
         })
       ],
       update: function (dt) {
@@ -1282,7 +1289,7 @@
           y: CANVAS_HEIGHT / 2 + 42,
           w: 220,
           h: 38,
-          label: "RESTART SECTOR",
+          label: "RESTART LEVEL",
           accent: "#f5b041",
           onClick: retryLevel
         }),
@@ -1482,12 +1489,13 @@
 
     if (e.code === "Escape" || e.code === "KeyP") {
       if (stateManager.current === STATES.PLAYING) {
+        clearKeys();
         stateManager.setState(STATES.PAUSED);
       } else if (stateManager.current === STATES.PAUSED) {
         stateManager.setState(STATES.PLAYING);
       }
     } else if (e.code === "KeyR") {
-      if (stateManager.current === STATES.PLAYING || stateManager.current === STATES.GAME_OVER) {
+      if (stateManager.current === STATES.PLAYING || stateManager.current === STATES.PAUSED || stateManager.current === STATES.GAME_OVER) {
         retryLevel();
       }
     } else if (e.code === "Space" || e.code === "Enter") {
@@ -1506,6 +1514,20 @@
 
   window.addEventListener("keyup", function (e) {
     keys[e.code] = false;
+  });
+
+  function autoPauseOnFocusLoss() {
+    clearKeys();
+    if (stateManager.current === STATES.PLAYING) {
+      stateManager.setState(STATES.PAUSED);
+    }
+  }
+
+  window.addEventListener("blur", autoPauseOnFocusLoss);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      autoPauseOnFocusLoss();
+    }
   });
 
   canvas.addEventListener("mousemove", function (e) {
