@@ -613,26 +613,56 @@
   }
 
   // --- Rendering ---
-  function drawBackgroundGrid() {
-    ctx.fillStyle = "#0a0f11";
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  let floorCache = null;
 
-    // Subtle industrial grid
-    ctx.strokeStyle = "rgba(65, 110, 92, 0.08)";
-    ctx.lineWidth = 1;
-    const step = 40;
-    ctx.beginPath();
-    for (let x = 0; x <= CANVAS_WIDTH; x += step) {
-      ctx.moveTo(x, HUD_HEIGHT);
-      ctx.lineTo(x, CANVAS_HEIGHT);
+  function buildFloorCache() {
+    if (typeof document.createElement !== "function") return null;
+    const off = document.createElement("canvas");
+    off.width = CANVAS_WIDTH;
+    off.height = CANVAS_HEIGHT;
+    const octx = off.getContext("2d");
+    if (!octx) return null;
+
+    octx.fillStyle = "#0a0f11";
+    octx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    const tile = 40;
+    for (let y = HUD_HEIGHT; y < CANVAS_HEIGHT; y += tile) {
+      const row = Math.floor((y - HUD_HEIGHT) / tile);
+      for (let x = 0; x < CANVAS_WIDTH; x += tile) {
+        const col = Math.floor(x / tile);
+        octx.fillStyle = (row + col) % 2 === 0 ? "#0c1215" : "#0f171b";
+        octx.fillRect(x, y, tile, tile);
+
+        // Subtle lab tile bevel
+        octx.strokeStyle = "rgba(75, 125, 112, 0.14)";
+        octx.lineWidth = 1;
+        octx.strokeRect(x + 0.5, y + 0.5, tile - 1, tile - 1);
+
+        // Corner tile rivet
+        octx.fillStyle = "rgba(95, 145, 132, 0.18)";
+        octx.fillRect(x + 2, y + 2, 2, 2);
+      }
     }
-    for (let y = HUD_HEIGHT; y <= CANVAS_HEIGHT; y += step) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(CANVAS_WIDTH, y);
-    }
-    ctx.stroke();
 
     // Arena border
+    octx.strokeStyle = "#1f332c";
+    octx.lineWidth = 2;
+    octx.strokeRect(4, HUD_HEIGHT + 2, CANVAS_WIDTH - 8, CANVAS_HEIGHT - HUD_HEIGHT - 6);
+    return off;
+  }
+
+  function drawBackgroundGrid() {
+    if (!floorCache) {
+      floorCache = buildFloorCache();
+    }
+    if (floorCache) {
+      ctx.drawImage(floorCache, 0, 0);
+      return;
+    }
+
+    ctx.fillStyle = "#0a0f11";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     ctx.strokeStyle = "#1f332c";
     ctx.lineWidth = 2;
     ctx.strokeRect(4, HUD_HEIGHT + 2, CANVAS_WIDTH - 8, CANVAS_HEIGHT - HUD_HEIGHT - 6);
@@ -670,23 +700,25 @@
   }
 
   function drawRisingBubbles(boundsX, boundsY, boundsW, boundsH, seed) {
-    const bubbleCount = 10;
+    const bubbleCount = 12;
     for (let b = 0; b < bubbleCount; b++) {
       const hash = ((seed + 1) * 37 + b * 73) % 100;
       const fracX = (hash + 0.5) / 100;
-      const speed = 14 + (b % 4) * 4;
+      const speed = 11 + (b % 4) * 3.5;
       const phase = ((b * 0.37 + seed * 0.19) % 1) * boundsH;
       const yOffset = (state.levelTime * speed + phase) % boundsH;
-      const bx = boundsX + fracX * boundsW + Math.sin(state.levelTime * 1.8 + b) * 4;
+      const progress = yOffset / boundsH;
+      const fade = Math.sin(progress * Math.PI);
+      const bx = boundsX + fracX * boundsW + Math.sin(state.levelTime * 1.4 + b) * 4.5;
       const by = boundsY + boundsH - yOffset;
-      const br = 2 + (b % 3) * 1.1;
+      const br = 1.8 + (b % 3) * 1.05;
 
-      ctx.fillStyle = "rgba(165, 255, 120, 0.35)";
+      ctx.fillStyle = "rgba(165, 255, 120, " + (0.36 * fade).toFixed(3) + ")";
       ctx.beginPath();
       ctx.arc(bx, by, br, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = "rgba(215, 255, 185, 0.45)";
+      ctx.strokeStyle = "rgba(220, 255, 195, " + (0.48 * fade).toFixed(3) + ")";
       ctx.lineWidth = 0.8;
       ctx.stroke();
     }
@@ -780,10 +812,14 @@
       const bob = Math.sin(state.levelTime * 3.2 + i) * 3;
       const cy = c.y + bob;
 
-      // Subtle blue glow
-      ctx.fillStyle = "rgba(77, 166, 255, 0.22)";
+      // Soft radial blue glow
+      const glowPulse = 0.85 + 0.15 * Math.sin(state.levelTime * 3.5 + i);
+      const glow = ctx.createRadialGradient(c.x, cy, 2, c.x, cy, 22);
+      glow.addColorStop(0, "rgba(77, 166, 255, " + (0.38 * glowPulse).toFixed(3) + ")");
+      glow.addColorStop(1, "rgba(77, 166, 255, 0)");
+      ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(c.x, cy, 16, 0, Math.PI * 2);
+      ctx.arc(c.x, cy, 22, 0, Math.PI * 2);
       ctx.fill();
 
       // Blue cylinder body
@@ -870,14 +906,15 @@
     const innerFill = locked ? "#2b0e14" : "#0e2b1b";
     const textColor = locked ? "#ffb3b8" : "#a3ffca";
 
-    // Outer glowing aura (red when locked, green when unlocked)
-    const grad = ctx.createRadialGradient(ex.x, ex.y, 4, ex.x, ex.y, ex.r * 1.75);
-    grad.addColorStop(0, "rgba(" + rgb + ", 0.58)");
-    grad.addColorStop(0.55, "rgba(" + rgb + ", 0.22)");
+    // Soft outer glowing aura (red when locked, green when unlocked)
+    const glowR = ex.r * (2.05 + 0.1 * Math.sin(state.levelTime * 3.5));
+    const grad = ctx.createRadialGradient(ex.x, ex.y, 4, ex.x, ex.y, glowR);
+    grad.addColorStop(0, "rgba(" + rgb + ", 0.62)");
+    grad.addColorStop(0.5, "rgba(" + rgb + ", 0.24)");
     grad.addColorStop(1, "rgba(" + rgb + ", 0)");
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(ex.x, ex.y, ex.r * 1.75, 0, Math.PI * 2);
+    ctx.arc(ex.x, ex.y, glowR, 0, Math.PI * 2);
     ctx.fill();
 
     // Pulsing airlock outer ring
@@ -948,8 +985,18 @@
     ctx.fillStyle = p.filter > 50 ? "#48db76" : p.filter > 25 ? "#f4d03f" : "#ff4d5a";
     ctx.fillRect(-13, -5, 3, 10);
 
-    // Yellow hazmat shoulders / torso (~28px wide)
-    ctx.fillStyle = "#e6be25";
+    // Soft ground drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
+    ctx.beginPath();
+    ctx.ellipse(-1, 3, 12, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Shaded yellow hazmat shoulders / torso (~28px wide)
+    const torsoGrad = ctx.createRadialGradient(-3, -4, 2, -1, 0, 14);
+    torsoGrad.addColorStop(0, "#ffe970");
+    torsoGrad.addColorStop(0.6, "#e6be25");
+    torsoGrad.addColorStop(1, "#9e7a08");
+    ctx.fillStyle = torsoGrad;
     ctx.strokeStyle = "#2b240b";
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -964,8 +1011,12 @@
     ctx.arc(8, 8, 3.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Yellow hazmat hood / helmet
-    ctx.fillStyle = "#f9dc4a";
+    // Shaded yellow hazmat hood / helmet
+    const hoodGrad = ctx.createRadialGradient(-1, -3, 1.5, 1, 0, 10);
+    hoodGrad.addColorStop(0, "#fff29c");
+    hoodGrad.addColorStop(0.65, "#f5cc2e");
+    hoodGrad.addColorStop(1, "#b38c0e");
+    ctx.fillStyle = hoodGrad;
     ctx.strokeStyle = "#2b240b";
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -973,16 +1024,31 @@
     ctx.fill();
     ctx.stroke();
 
-    // Respirator mask & visor
+    // Directional respirator mask & shaded visor facing movement direction
     ctx.fillStyle = "#1c262b";
     ctx.beginPath();
-    ctx.arc(5, 0, 6, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.arc(5, 0, 6.2, -Math.PI * 0.45, Math.PI * 0.45);
     ctx.fill();
 
-    ctx.fillStyle = p.filter > 0 ? "#4dd0e1" : "#ff5252";
+    const visorGrad = ctx.createLinearGradient(3, -4, 9, 4);
+    if (p.filter > 0) {
+      visorGrad.addColorStop(0, "#8cf2ff");
+      visorGrad.addColorStop(1, "#249eb0");
+    } else {
+      visorGrad.addColorStop(0, "#ff8a93");
+      visorGrad.addColorStop(1, "#d92b3a");
+    }
+    ctx.fillStyle = visorGrad;
     ctx.beginPath();
-    ctx.arc(5.5, 0, 4.5, -Math.PI * 0.38, Math.PI * 0.38);
+    ctx.arc(5.5, 0, 4.6, -Math.PI * 0.38, Math.PI * 0.38);
     ctx.fill();
+
+    // Specular visor highlight
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(5.2, -0.5, 3.2, -Math.PI * 0.32, Math.PI * 0.05);
+    ctx.stroke();
 
     ctx.restore();
 
