@@ -6,8 +6,8 @@
   const HUD_HEIGHT = 54;
   const PLAYER_RADIUS = 12;
   const PLAYER_SPEED = 175;
-  const SPRINT_MULTIPLIER = 1.45;
-  const SPRINT_FILTER_MULT = 1.35;
+  const CAREFUL_WALK_MULTIPLIER = 0.55;
+  const CAREFUL_FILTER_MULT = 0.85;
   const MAX_HEALTH = 100;
 
   const canvas = document.getElementById("gameCanvas");
@@ -43,7 +43,7 @@
       filter: 100,
       maxFilter: 100,
       health: MAX_HEALTH,
-      sprinting: false,
+      careful: false,
       inSafePocket: false,
       exposure: 0
     },
@@ -173,7 +173,7 @@
     state.player.maxFilter = lvl.maxFilter;
     state.player.filter = lvl.maxFilter;
     state.player.health = MAX_HEALTH;
-    state.player.sprinting = false;
+    state.player.careful = false;
     state.player.inSafePocket = false;
     state.player.exposure = 0;
 
@@ -344,8 +344,8 @@
       p.angle = Math.atan2(iy, ix);
     }
 
-    p.sprinting = moving && (keys["ShiftLeft"] || keys["ShiftRight"]);
-    const speed = PLAYER_SPEED * (p.sprinting ? SPRINT_MULTIPLIER : 1);
+    p.careful = moving && (keys["ShiftLeft"] || keys["ShiftRight"]);
+    const speed = PLAYER_SPEED * (p.careful ? CAREFUL_WALK_MULTIPLIER : 1);
 
     p.vx = ix * speed;
     p.vy = iy * speed;
@@ -376,12 +376,12 @@
       }
     }
 
-    const sprintMult = p.sprinting ? SPRINT_FILTER_MULT : 1;
+    const carefulMult = p.careful ? CAREFUL_FILTER_MULT : 1;
     if (p.inSafePocket && zoneDrain === 0) {
       p.exposure = 0;
       p.filter = Math.min(p.maxFilter, p.filter + pocketRecharge * dt);
     } else {
-      const rawDrain = (lvl.baseDrain + zoneDrain) * sprintMult;
+      const rawDrain = (lvl.baseDrain + zoneDrain) * carefulMult;
       const netDrain = p.inSafePocket ? Math.max(0, rawDrain - pocketRecharge) : rawDrain;
       p.exposure = netDrain;
       if (p.filter > 0) {
@@ -565,26 +565,26 @@
     const ex = lvl.exit;
     const pulse = 1 + 0.08 * Math.sin(state.levelTime * 4.5);
 
-    const grad = ctx.createRadialGradient(ex.x, ex.y, 4, ex.x, ex.y, ex.r * 1.45);
-    grad.addColorStop(0, "rgba(92, 225, 230, 0.45)");
-    grad.addColorStop(1, "rgba(92, 225, 230, 0)");
+    const grad = ctx.createRadialGradient(ex.x, ex.y, 4, ex.x, ex.y, ex.r * 1.5);
+    grad.addColorStop(0, "rgba(56, 239, 125, 0.52)");
+    grad.addColorStop(1, "rgba(56, 239, 125, 0)");
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(ex.x, ex.y, ex.r * 1.45, 0, Math.PI * 2);
+    ctx.arc(ex.x, ex.y, ex.r * 1.5, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = "#5ce1e6";
+    ctx.strokeStyle = "#38ef7d";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(ex.x, ex.y, ex.r * pulse, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = "#10282e";
+    ctx.fillStyle = "#0e2b1b";
     ctx.beginPath();
     ctx.arc(ex.x, ex.y, ex.r * 0.68, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#a8f7fa";
+    ctx.fillStyle = "#a3ffca";
     ctx.font = "bold 10px monospace";
     ctx.textAlign = "center";
     ctx.fillText("EXIT", ex.x, ex.y + 3);
@@ -724,7 +724,7 @@
     ctx.font = "11px monospace";
     const statusText = p.inSafePocket
       ? "O2 SCRUBBER ACTIVE (RECHARGING)"
-      : "TOXICITY: " + p.exposure.toFixed(1) + "/s" + (p.sprinting ? " [SPRINT]" : "");
+      : "TOXICITY: " + p.exposure.toFixed(1) + "/s" + (p.careful ? " [CAREFUL]" : "");
     ctx.fillText(statusText, CANVAS_WIDTH / 2 - 20, 40);
 
     // Right stats & controls (shifted left of Pause button)
@@ -741,7 +741,7 @@
     );
     ctx.fillStyle = "#7a948a";
     ctx.font = "11px monospace";
-    ctx.fillText("WASD/Arrows: Move | Shift: Sprint | R: Retry", CANVAS_WIDTH - 104, 40);
+    ctx.fillText("WASD/Arrows: Move | Shift: Careful | P: Pause | R: Restart", CANVAS_WIDTH - 104, 40);
   }
 
   function drawWorld(lvl) {
@@ -800,7 +800,7 @@
           y: CANVAS_HEIGHT / 2 + 12,
           w: 230,
           h: 42,
-          label: "START MISSION",
+          label: "START",
           accent: "#52f29b",
           onClick: startGame
         }),
@@ -817,10 +817,21 @@
         })
       ],
       update: function (dt) {
+        state.levelTime += dt;
         updateParticles(dt);
       },
       draw: function () {
-        drawBackgroundGrid();
+        const previewLvl = levels[0];
+        if (previewLvl) {
+          drawBackgroundGrid();
+          drawSafePockets(previewLvl);
+          drawToxicZones(previewLvl);
+          drawExit(previewLvl);
+          drawWalls(previewLvl);
+          drawCanisters();
+        } else {
+          drawBackgroundGrid();
+        }
         drawParticlesAndText();
         drawModalPanel(
           "TOXIC ZONE",
@@ -852,37 +863,47 @@
           y: CANVAS_HEIGHT / 2 + 108,
           w: 195,
           h: 40,
-          label: "START MISSION",
+          label: "START",
           accent: "#52f29b",
           onClick: startGame
         })
       ],
       update: function (dt) {
+        state.levelTime += dt;
         updateParticles(dt);
       },
       draw: function () {
-        drawBackgroundGrid();
+        const previewLvl = levels[0];
+        if (previewLvl) {
+          drawBackgroundGrid();
+          drawSafePockets(previewLvl);
+          drawToxicZones(previewLvl);
+          drawExit(previewLvl);
+          drawWalls(previewLvl);
+          drawCanisters();
+        } else {
+          drawBackgroundGrid();
+        }
         drawParticlesAndText();
-        drawModalPanel("SURVIVAL BRIEFING", "", "", "#5ce1e6", 620, 340);
+        drawModalPanel("HOW TO PLAY", "", "", "#5ce1e6", 620, 340);
 
         const lines = [
-          "MOVE: WASD or Arrow Keys   |   SPRINT: Hold Shift (drains filter faster)",
-          "PAUSE: P or Esc            |   RETRY SECTOR: R",
-          "FILTER CAPACITY: Depletes continuously in toxic air and gas clouds.",
-          "SUIT HEALTH: Drops rapidly once your filter hits 0%.",
-          "GREEN CANISTERS: Restore filter capacity on pickup.",
-          "CYAN O2 VENTS: Stand inside to recharge your filter safely.",
-          "EXTRACTION AIRLOCK: Reach the glowing cyan EXIT ring to clear each sector."
+          "• Move with WASD or Arrow Keys.",
+          "• Hold Shift for careful walking (slower, steadier movement).",
+          "• Toxic areas drain your filter; once empty, suit health drops.",
+          "• Collect canisters to refill your filter capacity.",
+          "• Reach the green exit airlock to clear each sector.",
+          "• Press P to pause and R to restart the current sector."
         ];
 
         ctx.textAlign = "left";
-        ctx.font = "12px monospace";
-        const startX = CANVAS_WIDTH / 2 - 275;
-        let y = CANVAS_HEIGHT / 2 - 70;
+        ctx.font = "13px monospace";
+        const startX = CANVAS_WIDTH / 2 - 268;
+        let y = CANVAS_HEIGHT / 2 - 64;
         for (let i = 0; i < lines.length; i++) {
-          ctx.fillStyle = i < 2 ? "#a8f7fa" : "#d4e6de";
+          ctx.fillStyle = i === 4 ? "#a3ffca" : "#d4e6de";
           ctx.fillText(lines[i], startX, y);
-          y += 24;
+          y += 27;
         }
 
         drawButtons(this.buttons, mouse);
@@ -1180,7 +1201,7 @@
     requestAnimationFrame(loop);
   }
 
-  initAmbientSpores();
+  loadLevel(0);
   stateManager.setState(STATES.MENU);
   requestAnimationFrame(loop);
 })();
