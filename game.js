@@ -6,7 +6,7 @@
   const HUD_HEIGHT = 50;
   const PLAYER_RADIUS = 14;
   const PLAYER_SPEED = 200;
-  const CAREFUL_WALK_MULTIPLIER = 0.55;
+  const CAREFUL_WALK_MULTIPLIER = 0.5;
   const CAREFUL_FILTER_MULT = 0.85;
   const MAX_HEALTH = 100;
 
@@ -255,35 +255,45 @@
     return { x: zx, y: zy, r: zr, intensity: zone.intensity };
   }
 
-  function resolveWallCollisions(player, walls) {
-    player.x = clamp(player.x, PLAYER_RADIUS + 6, CANVAS_WIDTH - PLAYER_RADIUS - 6);
-    player.y = clamp(player.y, HUD_HEIGHT + PLAYER_RADIUS + 4, CANVAS_HEIGHT - PLAYER_RADIUS - 6);
+  function circleIntersectsRect(cx, cy, r, rect) {
+    const closestX = clamp(cx, rect.x, rect.x + rect.w);
+    const closestY = clamp(cy, rect.y, rect.y + rect.h);
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return dx * dx + dy * dy < r * r;
+  }
 
+  function movePlayerWithWalls(player, dx, dy, walls) {
+    // Separate X collision check
+    player.x = clamp(player.x + dx, PLAYER_RADIUS + 6, CANVAS_WIDTH - PLAYER_RADIUS - 6);
     for (let i = 0; i < walls.length; i++) {
       const w = walls[i];
-      const closestX = clamp(player.x, w.x, w.x + w.w);
-      const closestY = clamp(player.y, w.y, w.y + w.h);
-      const dx = player.x - closestX;
-      const dy = player.y - closestY;
-      const d2 = dx * dx + dy * dy;
-
-      if (d2 < PLAYER_RADIUS * PLAYER_RADIUS) {
-        const d = Math.sqrt(d2);
-        if (d > 0.0001) {
-          const overlap = PLAYER_RADIUS - d;
-          player.x += (dx / d) * overlap;
-          player.y += (dy / d) * overlap;
+      if (circleIntersectsRect(player.x, player.y, PLAYER_RADIUS, w)) {
+        if (dx > 0) {
+          player.x = w.x - PLAYER_RADIUS;
+        } else if (dx < 0) {
+          player.x = w.x + w.w + PLAYER_RADIUS;
         } else {
-          // Fallback if center is inside rect
-          const leftPen = player.x - w.x;
-          const rightPen = w.x + w.w - player.x;
-          const topPen = player.y - w.y;
-          const bottomPen = w.y + w.h - player.y;
-          const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
-          if (minPen === leftPen) player.x = w.x - PLAYER_RADIUS;
-          else if (minPen === rightPen) player.x = w.x + w.w + PLAYER_RADIUS;
-          else if (minPen === topPen) player.y = w.y - PLAYER_RADIUS;
-          else player.y = w.y + w.h + PLAYER_RADIUS;
+          const leftDist = Math.abs(player.x - w.x);
+          const rightDist = Math.abs(w.x + w.w - player.x);
+          player.x = leftDist < rightDist ? w.x - PLAYER_RADIUS : w.x + w.w + PLAYER_RADIUS;
+        }
+      }
+    }
+
+    // Separate Y collision check
+    player.y = clamp(player.y + dy, HUD_HEIGHT + PLAYER_RADIUS + 4, CANVAS_HEIGHT - PLAYER_RADIUS - 6);
+    for (let i = 0; i < walls.length; i++) {
+      const w = walls[i];
+      if (circleIntersectsRect(player.x, player.y, PLAYER_RADIUS, w)) {
+        if (dy > 0) {
+          player.y = w.y - PLAYER_RADIUS;
+        } else if (dy < 0) {
+          player.y = w.y + w.h + PLAYER_RADIUS;
+        } else {
+          const topDist = Math.abs(player.y - w.y);
+          const bottomDist = Math.abs(w.y + w.h - player.y);
+          player.y = topDist < bottomDist ? w.y - PLAYER_RADIUS : w.y + w.h + PLAYER_RADIUS;
         }
       }
     }
@@ -349,10 +359,7 @@
 
     p.vx = ix * speed;
     p.vy = iy * speed;
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-
-    resolveWallCollisions(p, lvl.walls);
+    movePlayerWithWalls(p, p.vx * dt, p.vy * dt, lvl.walls);
 
     // Check safe scrubber pockets
     p.inSafePocket = false;
@@ -518,16 +525,35 @@
   function drawWalls(lvl) {
     for (let i = 0; i < lvl.walls.length; i++) {
       const w = lvl.walls[i];
-      ctx.fillStyle = "#1a2428";
+
+      // Concrete base block
+      ctx.fillStyle = "#6c7278";
       ctx.fillRect(w.x, w.y, w.w, w.h);
 
-      ctx.strokeStyle = "#33474f";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(w.x + 0.5, w.y + 0.5, w.w - 1, w.h - 1);
+      // Top & left concrete bevel highlight
+      ctx.fillStyle = "#8a9198";
+      ctx.fillRect(w.x, w.y, w.w, 4);
+      ctx.fillRect(w.x, w.y, 4, w.h);
 
-      // Top highlight
-      ctx.fillStyle = "rgba(140, 185, 175, 0.08)";
-      ctx.fillRect(w.x + 2, w.y + 2, w.w - 4, 4);
+      // Bottom & right concrete shadow
+      ctx.fillStyle = "#484d52";
+      ctx.fillRect(w.x, w.y + w.h - 4, w.w, 4);
+      ctx.fillRect(w.x + w.w - 4, w.y, 4, w.h);
+
+      // Concrete block seams
+      ctx.strokeStyle = "rgba(50, 54, 58, 0.55)";
+      ctx.lineWidth = 1;
+      for (let sy = w.y + 36; sy < w.y + w.h - 8; sy += 36) {
+        ctx.beginPath();
+        ctx.moveTo(w.x + 3, sy);
+        ctx.lineTo(w.x + w.w - 3, sy);
+        ctx.stroke();
+      }
+
+      // Outer concrete border
+      ctx.strokeStyle = "#3a3e42";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
     }
   }
 
