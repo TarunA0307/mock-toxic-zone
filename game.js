@@ -66,7 +66,8 @@
       inCloud: false,
       exposure: 0,
       exposureActive: false,
-      exposureTimer: EXPOSURE_COUNTDOWN_MAX
+      exposureTimer: EXPOSURE_COUNTDOWN_MAX,
+      invulnTimer: 0
     },
     canisters: [],
     particles: [],
@@ -214,6 +215,7 @@
     state.player.exposure = 0;
     state.player.exposureActive = false;
     state.player.exposureTimer = EXPOSURE_COUNTDOWN_MAX;
+    state.player.invulnTimer = 0;
 
     state.canisters = lvl.canisters;
 
@@ -463,11 +465,39 @@
         maxDrainRate = Math.max(maxDrainRate, FILTER_DRAIN_PER_SEC);
       }
     }
+    if (p.invulnTimer > 0) {
+      p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    }
+
     if (lvl.hazards) {
       for (let i = 0; i < lvl.hazards.length; i++) {
         const rawH = lvl.hazards[i];
         const h = getZoneState(rawH, state.levelTime);
-        if (rawH.type === "vent") {
+        if (rawH.type === "barrel") {
+          const bDist = dist(p.x, p.y, h.x, h.y);
+          if (p.invulnTimer <= 0 && bDist <= h.r + PLAYER_RADIUS) {
+            p.filter = Math.max(0, p.filter - 15);
+            p.invulnTimer = 1.0;
+
+            // Push player back safely without entering walls
+            let nx = p.x - h.x;
+            let ny = p.y - h.y;
+            const len = Math.hypot(nx, ny);
+            if (len > 0.001) {
+              nx /= len;
+              ny /= len;
+            } else {
+              nx = -1;
+              ny = 0;
+            }
+            for (let step = 0; step < 4; step++) {
+              movePlayerWithWalls(p, nx * 10, ny * 10, lvl.walls);
+            }
+
+            spawnBurst(p.x, p.y, "#ff9f1c", 14);
+            addFloatingText(p.x, p.y - 14, "-15%", "#ffb347");
+          }
+        } else if (rawH.type === "vent") {
           const vs = getVentState(rawH, state.levelTime);
           if (vs.isOn && isPointInZone(p.x, p.y, h)) {
             p.inToxicZone = true;
@@ -825,6 +855,9 @@
   function drawPlayer() {
     const p = state.player;
     ctx.save();
+    if (p.invulnTimer > 0 && Math.floor(state.levelTime * 16) % 2 === 0) {
+      ctx.globalAlpha = 0.3;
+    }
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle);
 
@@ -1183,6 +1216,47 @@
           ctx.arc(h.x, h.y, h.r * 0.55, 0, Math.PI * 2);
           ctx.stroke();
         }
+      } else if (rawH.type === "barrel") {
+        // Patrol track
+        if (rawH.patrol) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(255, 165, 50, 0.18)";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 5]);
+          ctx.beginPath();
+          ctx.moveTo(rawH.patrol.ax, rawH.patrol.ay);
+          ctx.lineTo(rawH.patrol.bx, rawH.patrol.by);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Green toxic leak puddle beneath barrel
+        const leakPulse = 1 + 0.08 * Math.sin(state.levelTime * 5 + i);
+        ctx.fillStyle = "rgba(105, 240, 72, 0.28)";
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r * 1.25 * leakPulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Hazard barrel drum
+        ctx.fillStyle = "#d97b1e";
+        ctx.strokeStyle = "#2b1906";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Top hazard rim & toxic bio-ring
+        ctx.strokeStyle = "#f7c948";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r * 0.55, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#7aff66";
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 4, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         const grad = ctx.createRadialGradient(h.x, h.y, 3, h.x, h.y, h.r);
         grad.addColorStop(0, "rgba(245, 190, 55, 0.45)");

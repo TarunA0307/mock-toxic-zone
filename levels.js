@@ -115,41 +115,53 @@
     },
     {
       id: 4,
-      name: "SECTOR 04 // SPILLWAY",
+      name: "BARREL WAREHOUSE",
       start: { x: 75, y: 295 },
       exit: { x: 885, y: 295, r: 24 },
-      timeLimit: 60,
+      timeLimit: 100,
       maxFilter: 100,
       baseDrain: 0,
       walls: [
-        { x: 260, y: 120, w: 36, h: 190 },
-        { x: 480, y: 250, w: 36, h: 220 },
-        { x: 700, y: 110, w: 36, h: 190 }
+        { x: 210, y: 110, w: 36, h: 140 },
+        { x: 210, y: 340, w: 36, h: 140 },
+        { x: 465, y: 185, w: 40, h: 200 },
+        { x: 710, y: 110, w: 36, h: 140 },
+        { x: 710, y: 340, w: 36, h: 140 }
       ],
       toxicZones: [
-        { x: 380, y: 220, r: 75, intensity: 15 },
-        { x: 600, y: 360, r: 75, intensity: 15 }
+        { x: 325, y: 115, w: 115, h: 90, intensity: 12 },
+        { x: 585, y: 405, r: 58, intensity: 12 }
       ],
       canisters: [
-        { x: 170, y: 130, amount: 35 },
-        { x: 380, y: 440, amount: 35 },
-        { x: 600, y: 130, amount: 35 },
-        { x: 800, y: 440, amount: 35 }
+        { x: 145, y: 130, amount: 35 },
+        { x: 355, y: 465, amount: 35 },
+        { x: 485, y: 115, amount: 35 },
+        { x: 805, y: 455, amount: 35 }
       ],
       hazards: [
         {
-          type: "cloud",
-          x: 380, y: 320, r: 42, intensity: 14,
-          patrol: { ax: 330, ay: 320, bx: 440, by: 320, speed: 0.85, phase: 0 }
+          type: "barrel",
+          x: 315, y: 295, r: 17,
+          patrol: { ax: 315, ay: 225, bx: 315, by: 455, speed: 1.25, phase: 0 }
         },
         {
-          type: "vent",
-          x: 790, y: 295, r: 46, intensity: 15,
-          pulse: { minScale: 0.65, maxScale: 1.25, speed: 1.5, phase: 1.0 }
+          type: "barrel",
+          x: 410, y: 295, r: 17,
+          patrol: { ax: 410, ay: 455, bx: 410, by: 225, speed: 1.25, phase: 0.7 }
+        },
+        {
+          type: "barrel",
+          x: 590, y: 140, r: 17,
+          patrol: { ax: 525, ay: 140, bx: 675, by: 140, speed: 1.4, phase: 0.3 }
+        },
+        {
+          type: "barrel",
+          x: 635, y: 295, r: 17,
+          patrol: { ax: 635, ay: 190, bx: 635, by: 360, speed: 1.35, phase: 1.5 }
         }
       ],
       safePockets: [
-        { x: 590, y: 240, r: 34, recharge: 12 }
+        { x: 145, y: 295, r: 32, recharge: 0 }
       ]
     },
     {
