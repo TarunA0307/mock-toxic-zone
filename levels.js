@@ -36,34 +36,48 @@
     },
     {
       id: 2,
-      name: "SECTOR 02 // CONDUIT",
-      start: { x: 75, y: 130 },
-      exit: { x: 885, y: 450, r: 24 },
-      timeLimit: 50,
+      name: "CROSSWIND YARD",
+      start: { x: 75, y: 295 },
+      exit: { x: 885, y: 295, r: 24 },
+      timeLimit: 90,
       maxFilter: 100,
       baseDrain: 0,
       walls: [
-        { x: 280, y: 90, w: 40, h: 260 },
-        { x: 620, y: 210, w: 40, h: 260 }
+        { x: 200, y: 90, w: 36, h: 155 },
+        { x: 200, y: 345, w: 36, h: 155 },
+        { x: 460, y: 175, w: 40, h: 190 },
+        { x: 720, y: 90, w: 36, h: 155 },
+        { x: 720, y: 345, w: 36, h: 155 }
       ],
       toxicZones: [
-        { x: 450, y: 290, r: 80, intensity: 13 },
-        { x: 760, y: 220, r: 65, intensity: 12 }
+        { x: 315, y: 120, w: 115, h: 90, intensity: 12 },
+        { x: 565, y: 385, r: 55, intensity: 12 }
       ],
       canisters: [
-        { x: 180, y: 440, amount: 35 },
-        { x: 450, y: 130, amount: 35 },
-        { x: 760, y: 450, amount: 35 }
+        { x: 350, y: 455, amount: 35 },
+        { x: 480, y: 115, amount: 35 },
+        { x: 800, y: 450, amount: 35 }
       ],
       hazards: [
         {
           type: "cloud",
-          x: 450, y: 420, r: 42, intensity: 12,
-          patrol: { ax: 360, ay: 420, bx: 540, by: 420, speed: 0.7, phase: 0 }
+          x: 335, y: 295, r: 46, intensity: 20,
+          patrol: { ax: 335, ay: 145, bx: 335, by: 455, speed: 0.75, phase: 0 }
+        },
+        {
+          type: "cloud",
+          x: 580, y: 140, r: 46, intensity: 20,
+          patrol: { ax: 390, ay: 140, bx: 685, by: 140, speed: 0.85, phase: 1.2 }
+        },
+        {
+          type: "cloud",
+          x: 645, y: 295, r: 48, intensity: 20,
+          patrol: { ax: 645, ay: 145, bx: 645, by: 455, speed: 0.8, phase: 2.3 }
         }
       ],
       safePockets: [
-        { x: 200, y: 130, r: 34, recharge: 10 }
+        { x: 145, y: 295, r: 34, recharge: 0 },
+        { x: 480, y: 445, r: 34, recharge: 0 }
       ]
     },
     {
