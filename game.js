@@ -570,6 +570,17 @@
       }
     }
 
+    // Collect access card (unlocks Level 5 exit)
+    if (lvl.accessCard && !lvl.accessCard.collected) {
+      if (dist(p.x, p.y, lvl.accessCard.x, lvl.accessCard.y) <= PLAYER_RADIUS + 14) {
+        lvl.accessCard.collected = true;
+        lvl.exitLocked = false;
+        state.score += 150;
+        spawnBurst(lvl.accessCard.x, lvl.accessCard.y, "#f4d03f", 18);
+        addFloatingText(lvl.accessCard.x, lvl.accessCard.y - 14, "ACCESS CARD", "#ffe680");
+      }
+    }
+
     // Check death
     if (p.health <= 0) {
       spawnBurst(p.x, p.y, "#ff5566", 24);
@@ -578,8 +589,8 @@
       return;
     }
 
-    // Check glowing green airlock collision
-    if (dist(p.x, p.y, lvl.exit.x, lvl.exit.y) <= lvl.exit.r + PLAYER_RADIUS) {
+    // Check airlock collision (only completes level if exit is unlocked)
+    if (!lvl.exitLocked && dist(p.x, p.y, lvl.exit.x, lvl.exit.y) <= lvl.exit.r + PLAYER_RADIUS) {
       const timeBonus = Math.round(state.timeLeft * 10);
       const filterBonus = Math.round(p.filter * 5);
       state.score += timeBonus + filterBonus;
@@ -808,30 +819,70 @@
     }
   }
 
+  function drawAccessCard(lvl) {
+    if (!lvl.accessCard || lvl.accessCard.collected) return;
+    const card = lvl.accessCard;
+    const bob = Math.sin(state.levelTime * 3.5) * 3;
+    const cy = card.y + bob;
+
+    // Gold glow
+    ctx.fillStyle = "rgba(244, 208, 63, 0.24)";
+    ctx.beginPath();
+    ctx.arc(card.x, cy, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Keycard body
+    ctx.fillStyle = "#d4a017";
+    ctx.strokeStyle = "#ffe680";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(card.x - 11, cy - 8, 22, 16, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Magnetic stripe & chip
+    ctx.fillStyle = "#2b240b";
+    ctx.fillRect(card.x - 10, cy - 4, 20, 3);
+    ctx.fillStyle = "#fff3b0";
+    ctx.fillRect(card.x - 7, cy + 1, 5, 4);
+
+    ctx.fillStyle = "#ffe680";
+    ctx.font = "bold 9px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("CARD", card.x, cy - 12);
+  }
+
   function drawExit(lvl) {
     const ex = lvl.exit;
+    const locked = Boolean(lvl.exitLocked);
     const pulse = 1 + 0.08 * Math.sin(state.levelTime * 4.5);
     const spin = state.levelTime * 1.6;
 
-    // Outer glowing green aura
+    const rgb = locked ? "255, 77, 90" : "56, 239, 125";
+    const mainColor = locked ? "#ff4d5a" : "#38ef7d";
+    const segColor = locked ? "#ff99a2" : "#8effb8";
+    const innerFill = locked ? "#2b0e14" : "#0e2b1b";
+    const textColor = locked ? "#ffb3b8" : "#a3ffca";
+
+    // Outer glowing aura (red when locked, green when unlocked)
     const grad = ctx.createRadialGradient(ex.x, ex.y, 4, ex.x, ex.y, ex.r * 1.75);
-    grad.addColorStop(0, "rgba(56, 239, 125, 0.58)");
-    grad.addColorStop(0.55, "rgba(56, 239, 125, 0.22)");
-    grad.addColorStop(1, "rgba(56, 239, 125, 0)");
+    grad.addColorStop(0, "rgba(" + rgb + ", 0.58)");
+    grad.addColorStop(0.55, "rgba(" + rgb + ", 0.22)");
+    grad.addColorStop(1, "rgba(" + rgb + ", 0)");
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(ex.x, ex.y, ex.r * 1.75, 0, Math.PI * 2);
     ctx.fill();
 
     // Pulsing airlock outer ring
-    ctx.strokeStyle = "#38ef7d";
+    ctx.strokeStyle = mainColor;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(ex.x, ex.y, ex.r * pulse, 0, Math.PI * 2);
     ctx.stroke();
 
     // Rotating airlock seal segments
-    ctx.strokeStyle = "#8effb8";
+    ctx.strokeStyle = segColor;
     ctx.lineWidth = 2;
     for (let i = 0; i < 4; i++) {
       const a = spin + (i * Math.PI) / 2;
@@ -841,15 +892,21 @@
     }
 
     // Inner airlock hatch
-    ctx.fillStyle = "#0e2b1b";
+    ctx.fillStyle = innerFill;
     ctx.beginPath();
     ctx.arc(ex.x, ex.y, ex.r * 0.66, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#a3ffca";
+    ctx.fillStyle = textColor;
     ctx.font = "bold 10px monospace";
     ctx.textAlign = "center";
-    ctx.fillText("EXIT", ex.x, ex.y + 3);
+    ctx.fillText(locked ? "LOCKED" : "EXIT", ex.x, ex.y + 3);
+
+    if (locked) {
+      ctx.fillStyle = "#ff858f";
+      ctx.font = "bold 10px monospace";
+      ctx.fillText("NEED ACCESS CARD", ex.x, ex.y - ex.r - 10);
+    }
   }
 
   function drawPlayer() {
@@ -1082,7 +1139,14 @@
     ctx.textAlign = "left";
     ctx.fillStyle = "#bfe0d1";
     ctx.font = "bold 12px monospace";
-    ctx.fillText("SCORE: " + state.score, 14, 40, 196);
+    ctx.fillText("SCORE: " + state.score, 14, 40, 100);
+
+    if (lvl.accessCard) {
+      const hasCard = lvl.accessCard.collected;
+      ctx.fillStyle = hasCard ? "#52f29b" : "#ff6b78";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText(hasCard ? "CARD: OK" : "CARD: NEEDED", 118, 40, 96);
+    }
 
     // Center Zone (x: 225..615): Level number out of 5 + Level name
     ctx.textAlign = "center";
@@ -1313,6 +1377,7 @@
     drawExit(lvl);
     drawWalls(lvl);
     drawCanisters();
+    drawAccessCard(lvl);
     drawPlayer();
     drawParticlesAndText();
     drawDangerVignette();

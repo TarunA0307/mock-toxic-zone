@@ -203,7 +203,8 @@
       safePockets: [
         { x: 150, y: 280, r: 34, recharge: 13 },
         { x: 650, y: 450, r: 34, recharge: 13 }
-      ]
+      ],
+      accessCard: { x: 550, y: 120 }
     }
   ];
 
@@ -244,11 +245,17 @@
         return c;
       });
 
+    const accessCard = template.accessCard
+      ? { x: template.accessCard.x, y: template.accessCard.y, collected: false }
+      : null;
+
     return {
       id: template.id,
       name: template.name,
       start: { x: template.start.x, y: template.start.y },
       exit: { x: template.exit.x, y: template.exit.y, r: template.exit.r },
+      exitLocked: Boolean(accessCard),
+      accessCard: accessCard,
       timeLimit: template.timeLimit,
       maxFilter: template.maxFilter,
       baseDrain: template.baseDrain,
