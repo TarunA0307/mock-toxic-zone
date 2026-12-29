@@ -82,34 +82,35 @@
     },
     {
       id: 3,
-      name: "SECTOR 03 // JUNCTION",
-      start: { x: 75, y: 450 },
-      exit: { x: 885, y: 130, r: 24 },
-      timeLimit: 55,
+      name: "VENT CORRIDOR",
+      start: { x: 75, y: 295 },
+      exit: { x: 885, y: 295, r: 24 },
+      timeLimit: 90,
       maxFilter: 100,
       baseDrain: 0,
       walls: [
-        { x: 300, y: 260, w: 180, h: 36 },
-        { x: 520, y: 140, w: 36, h: 220 }
+        { x: 185, y: 155, w: 220, h: 32 },
+        { x: 185, y: 395, w: 220, h: 32 },
+        { x: 485, y: 155, w: 220, h: 32 },
+        { x: 485, y: 395, w: 220, h: 32 },
+        { x: 300, y: 245, w: 32, h: 95 },
+        { x: 580, y: 245, w: 32, h: 95 }
       ],
-      toxicZones: [
-        { x: 240, y: 170, r: 70, intensity: 13 },
-        { x: 680, y: 340, r: 80, intensity: 14 }
-      ],
+      toxicZones: [],
       canisters: [
-        { x: 140, y: 140, amount: 35 },
-        { x: 440, y: 430, amount: 35 },
-        { x: 750, y: 450, amount: 35 }
+        { x: 295, y: 112, amount: 35 },
+        { x: 445, y: 215, amount: 35 },
+        { x: 615, y: 465, amount: 35 }
       ],
       hazards: [
-        {
-          type: "vent",
-          x: 680, y: 180, r: 44, intensity: 14,
-          pulse: { minScale: 0.7, maxScale: 1.25, speed: 1.4, phase: 0 }
-        }
+        { type: "vent", x: 235, y: 295, r: 42, phase: 0 },
+        { type: "vent", x: 380, y: 115, r: 40, phase: 1.1 },
+        { type: "vent", x: 445, y: 295, r: 42, phase: 2.2 },
+        { type: "vent", x: 540, y: 465, r: 40, phase: 3.3 },
+        { type: "vent", x: 695, y: 295, r: 42, phase: 4.4 }
       ],
       safePockets: [
-        { x: 390, y: 180, r: 34, recharge: 11 }
+        { x: 130, y: 295, r: 32, recharge: 0 }
       ]
     },
     {

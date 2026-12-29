@@ -276,6 +276,17 @@
     return typeof zone.w === "number" && typeof zone.h === "number";
   }
 
+  function getVentState(vent, t) {
+    const onDuration = 3.0;
+    const offDuration = 2.5;
+    const totalCycle = onDuration + offDuration; // 5.5s
+    const warnBeforeOn = 1.0;
+    const cyclePos = (t + (vent.phase || 0)) % totalCycle;
+    const isOn = cyclePos < onDuration;
+    const isWarning = !isOn && cyclePos >= totalCycle - warnBeforeOn;
+    return { isOn: isOn, isWarning: isWarning, cyclePos: cyclePos };
+  }
+
   function isPointInZone(px, py, zone) {
     if (isRectZone(zone)) {
       return px >= zone.x && px <= zone.x + zone.w && py >= zone.y && py <= zone.y + zone.h;
@@ -456,7 +467,13 @@
       for (let i = 0; i < lvl.hazards.length; i++) {
         const rawH = lvl.hazards[i];
         const h = getZoneState(rawH, state.levelTime);
-        if (isPointInZone(p.x, p.y, h)) {
+        if (rawH.type === "vent") {
+          const vs = getVentState(rawH, state.levelTime);
+          if (vs.isOn && isPointInZone(p.x, p.y, h)) {
+            p.inToxicZone = true;
+            maxDrainRate = Math.max(maxDrainRate, FILTER_DRAIN_PER_SEC);
+          }
+        } else if (isPointInZone(p.x, p.y, h)) {
           p.inToxicZone = true;
           if (rawH.type === "cloud") {
             p.inCloud = true;
@@ -1107,6 +1124,65 @@
         ctx.arc(h.x, h.y, h.r - 1, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+      } else if (rawH.type === "vent") {
+        const vs = getVentState(rawH, state.levelTime);
+
+        // Floor vent metallic grate
+        ctx.fillStyle = "#1a2024";
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#3b464d";
+        ctx.lineWidth = 1.5;
+        for (let gy = -10; gy <= 10; gy += 6) {
+          ctx.beginPath();
+          ctx.moveTo(h.x - h.r * 0.38, h.y + gy);
+          ctx.lineTo(h.x + h.r * 0.38, h.y + gy);
+          ctx.stroke();
+        }
+
+        if (vs.isOn) {
+          // Active toxic gas vent
+          const grad = ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, h.r);
+          grad.addColorStop(0, "rgba(110, 245, 75, 0.44)");
+          grad.addColorStop(0.65, "rgba(64, 214, 72, 0.25)");
+          grad.addColorStop(1, "rgba(42, 160, 48, 0.1)");
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.save();
+          ctx.strokeStyle = "rgba(135, 255, 85, 0.8)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.r - 1, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else if (vs.isWarning) {
+          // Flashing orange 1 second before turning on
+          const flash = 0.4 + 0.6 * Math.abs(Math.sin(state.levelTime * 16));
+          ctx.fillStyle = "rgba(255, 159, 28, " + (0.28 * flash) + ")";
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.r * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = "rgba(255, 165, 35, " + flash + ")";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.r * 0.65, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          // Dormant vent
+          ctx.strokeStyle = "#364147";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.r * 0.55, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       } else {
         const grad = ctx.createRadialGradient(h.x, h.y, 3, h.x, h.y, h.r);
         grad.addColorStop(0, "rgba(245, 190, 55, 0.45)");
