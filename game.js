@@ -15,10 +15,20 @@
 
   const levels = window.TOXIC_LEVELS || [];
 
+  const STATES = {
+    MENU: "menu",
+    HOWTO: "howto",
+    PLAYING: "playing",
+    PAUSED: "paused",
+    LEVEL_COMPLETED: "levelcompleated",
+    GAME_OVER: "game over",
+    WIN: "win"
+  };
+
   const keys = Object.create(null);
+  const mouse = { x: -1, y: -1 };
 
   const state = {
-    mode: "TITLE", // TITLE | PLAYING | LEVEL_COMPLETE | GAME_OVER | VICTORY
     levelIndex: 0,
     levelTime: 0,
     totalTime: 0,
@@ -42,6 +52,84 @@
     floatingTexts: [],
     ambientSpores: []
   };
+
+  // --- Reusable Clickable Canvas Button Helper ---
+  function getCanvasMousePos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? canvas.width / rect.width : 1;
+    const scaleY = rect.height > 0 ? canvas.height / rect.height : 1;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY
+    };
+  }
+
+  function createButton(opts) {
+    return {
+      x: opts.x,
+      y: opts.y,
+      w: opts.w,
+      h: opts.h,
+      label: opts.label,
+      accent: opts.accent || "#52f29b",
+      font: opts.font || "bold 14px monospace",
+      onClick: opts.onClick
+    };
+  }
+
+  function isPointInButton(px, py, btn) {
+    return px >= btn.x && px <= btn.x + btn.w && py >= btn.y && py <= btn.y + btn.h;
+  }
+
+  function drawButton(btn, mousePos) {
+    const hovered = isPointInButton(mousePos.x, mousePos.y, btn);
+
+    ctx.save();
+    ctx.fillStyle = hovered ? "rgba(32, 54, 48, 0.96)" : "rgba(15, 24, 27, 0.92)";
+    ctx.strokeStyle = hovered ? "#eafff5" : btn.accent;
+    ctx.lineWidth = hovered ? 2.2 : 1.6;
+
+    ctx.beginPath();
+    ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = hovered ? "#ffffff" : btn.accent;
+    ctx.font = btn.font;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 1);
+    ctx.restore();
+  }
+
+  function drawButtons(buttons, mousePos) {
+    for (let i = 0; i < buttons.length; i++) {
+      drawButton(buttons[i], mousePos);
+    }
+  }
+
+  function handleButtonsClick(buttons, mousePos) {
+    for (let i = 0; i < buttons.length; i++) {
+      if (isPointInButton(mousePos.x, mousePos.y, buttons[i])) {
+        if (typeof buttons[i].onClick === "function") {
+          buttons[i].onClick();
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function updateCursorForButtons(buttons, mousePos) {
+    let hovered = false;
+    for (let i = 0; i < buttons.length; i++) {
+      if (isPointInButton(mousePos.x, mousePos.y, buttons[i])) {
+        hovered = true;
+        break;
+      }
+    }
+    canvas.style.cursor = hovered ? "pointer" : "default";
+  }
 
   function clamp(val, min, max) {
     return Math.max(min, Math.min(max, val));
@@ -68,7 +156,7 @@
   function loadLevel(index) {
     const lvl = levels[index];
     if (!lvl) {
-      state.mode = "VICTORY";
+      stateManager.setState(STATES.WIN);
       return;
     }
 
@@ -100,21 +188,21 @@
     state.totalTime = 0;
     state.score = 0;
     loadLevel(0);
-    state.mode = "PLAYING";
+    stateManager.setState(STATES.PLAYING);
   }
 
   function nextLevel() {
     if (state.levelIndex + 1 < levels.length) {
       loadLevel(state.levelIndex + 1);
-      state.mode = "PLAYING";
+      stateManager.setState(STATES.PLAYING);
     } else {
-      state.mode = "VICTORY";
+      stateManager.setState(STATES.WIN);
     }
   }
 
   function retryLevel() {
     loadLevel(state.levelIndex);
-    state.mode = "PLAYING";
+    stateManager.setState(STATES.PLAYING);
   }
 
   function spawnBurst(x, y, color, count) {
@@ -321,7 +409,7 @@
     // Check death
     if (p.health <= 0) {
       spawnBurst(p.x, p.y, "#ff5566", 24);
-      state.mode = "GAME_OVER";
+      stateManager.setState(STATES.GAME_OVER);
       return;
     }
 
@@ -332,21 +420,13 @@
       state.score += 250 + filterBonus + hpBonus;
       spawnBurst(lvl.exit.x, lvl.exit.y, "#5ce1e6", 22);
       if (state.levelIndex + 1 >= levels.length) {
-        state.mode = "VICTORY";
+        stateManager.setState(STATES.WIN);
       } else {
-        state.mode = "LEVEL_COMPLETE";
+        stateManager.setState(STATES.LEVEL_COMPLETED);
       }
     }
 
     updateParticles(dt);
-  }
-
-  function update(dt) {
-    if (state.mode === "PLAYING") {
-      updatePlaying(dt);
-    } else {
-      updateParticles(dt);
-    }
   }
 
   // --- Rendering ---
@@ -638,16 +718,16 @@
     ctx.fillStyle = "#d9ece3";
     ctx.font = "bold 13px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(lvl.name, CANVAS_WIDTH / 2, 22);
+    ctx.fillText(lvl.name, CANVAS_WIDTH / 2 - 20, 22);
 
     ctx.fillStyle = p.inSafePocket ? "#6de8f0" : p.exposure > 8 ? "#a6ff6e" : "#7e998e";
     ctx.font = "11px monospace";
     const statusText = p.inSafePocket
       ? "O2 SCRUBBER ACTIVE (RECHARGING)"
       : "TOXICITY: " + p.exposure.toFixed(1) + "/s" + (p.sprinting ? " [SPRINT]" : "");
-    ctx.fillText(statusText, CANVAS_WIDTH / 2, 40);
+    ctx.fillText(statusText, CANVAS_WIDTH / 2 - 20, 40);
 
-    // Right stats & controls
+    // Right stats & controls (shifted left of Pause button)
     const remainingCanisters = state.canisters.filter(function (c) {
       return !c.collected;
     }).length;
@@ -656,57 +736,15 @@
     ctx.font = "bold 12px monospace";
     ctx.fillText(
       "LVL " + (state.levelIndex + 1) + "/" + levels.length + "  |  CANISTERS: " + remainingCanisters,
-      CANVAS_WIDTH - 16,
+      CANVAS_WIDTH - 104,
       22
     );
     ctx.fillStyle = "#7a948a";
     ctx.font = "11px monospace";
-    ctx.fillText("WASD/Arrows: Move  |  Shift: Sprint  |  R: Retry", CANVAS_WIDTH - 16, 40);
+    ctx.fillText("WASD/Arrows: Move | Shift: Sprint | R: Retry", CANVAS_WIDTH - 104, 40);
   }
 
-  function drawOverlay(title, subtitle, promptText, accentColor) {
-    ctx.fillStyle = "rgba(5, 8, 10, 0.78)";
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(CANVAS_WIDTH / 2 - 270, CANVAS_HEIGHT / 2 - 125, 540, 250);
-
-    ctx.fillStyle = "rgba(12, 18, 21, 0.92)";
-    ctx.fillRect(CANVAS_WIDTH / 2 - 270, CANVAS_HEIGHT / 2 - 125, 540, 250);
-
-    ctx.textAlign = "center";
-    ctx.fillStyle = accentColor;
-    ctx.font = "bold 34px monospace";
-    ctx.fillText(title, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 48);
-
-    ctx.fillStyle = "#d4e6de";
-    ctx.font = "14px monospace";
-    ctx.fillText(subtitle, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 2);
-
-    ctx.fillStyle = "#88a398";
-    ctx.font = "12px monospace";
-    ctx.fillText("Cross 5 contaminated sectors before your respirator filter fails.", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 34);
-
-    ctx.fillStyle = accentColor;
-    ctx.font = "bold 15px monospace";
-    ctx.fillText(promptText, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 86);
-  }
-
-  function render() {
-    if (state.mode === "TITLE") {
-      drawBackgroundGrid();
-      drawParticlesAndText();
-      drawOverlay(
-        "TOXIC ZONE",
-        "2D Top-Down Respirator Survival",
-        "PRESS SPACE OR CLICK TO ENTER SECTOR 01",
-        "#52f29b"
-      );
-      return;
-    }
-
-    const lvl = levels[state.levelIndex];
+  function drawWorld(lvl) {
     drawBackgroundGrid();
     drawSafePockets(lvl);
     drawToxicZones(lvl);
@@ -717,51 +755,390 @@
     drawParticlesAndText();
     drawDangerVignette();
     drawHUD(lvl);
+  }
 
-    if (state.mode === "LEVEL_COMPLETE") {
-      drawOverlay(
-        "AIRLOCK REACHED",
-        "Sector " + (state.levelIndex + 1) + " Cleared in " + state.levelTime.toFixed(1) + "s  |  Score: " + state.score,
-        "PRESS SPACE OR CLICK FOR NEXT SECTOR",
-        "#5ce1e6"
-      );
-    } else if (state.mode === "GAME_OVER") {
-      drawOverlay(
-        "RESPIRATOR FAILURE",
-        "Toxic exposure overwhelmed your suit in Sector " + (state.levelIndex + 1) + ".",
-        "PRESS R, SPACE, OR CLICK TO RETRY SECTOR",
-        "#ff5566"
-      );
-    } else if (state.mode === "VICTORY") {
-      drawOverlay(
-        "EXTRACTION COMPLETE",
-        "All 5 Sectors Cleared! Time: " + state.totalTime.toFixed(1) + "s  |  Score: " + state.score,
-        "PRESS SPACE OR CLICK TO PLAY AGAIN",
-        "#52f29b"
-      );
+  function drawModalPanel(title, subtitle, detail, accentColor, boxW, boxH) {
+    const w = boxW || 560;
+    const h = boxH || 270;
+    const bx = CANVAS_WIDTH / 2 - w / 2;
+    const by = CANVAS_HEIGHT / 2 - h / 2;
+
+    ctx.fillStyle = "rgba(5, 8, 10, 0.78)";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    ctx.fillStyle = "rgba(12, 18, 21, 0.94)";
+    ctx.fillRect(bx, by, w, h);
+
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, w, h);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = accentColor;
+    ctx.font = "bold 32px monospace";
+    ctx.fillText(title, CANVAS_WIDTH / 2, by + 56);
+
+    if (subtitle) {
+      ctx.fillStyle = "#d4e6de";
+      ctx.font = "14px monospace";
+      ctx.fillText(subtitle, CANVAS_WIDTH / 2, by + 96);
+    }
+
+    if (detail) {
+      ctx.fillStyle = "#88a398";
+      ctx.font = "12px monospace";
+      ctx.fillText(detail, CANVAS_WIDTH / 2, by + 126);
     }
   }
 
-  function handleActionTrigger() {
-    if (state.mode === "TITLE" || state.mode === "VICTORY") {
-      startGame();
-    } else if (state.mode === "LEVEL_COMPLETE") {
-      nextLevel();
-    } else if (state.mode === "GAME_OVER") {
-      retryLevel();
+  // --- State Manager & Per-State Update/Draw ---
+  const stateHandlers = {
+    [STATES.MENU]: {
+      buttons: [
+        createButton({
+          x: CANVAS_WIDTH / 2 - 115,
+          y: CANVAS_HEIGHT / 2 + 12,
+          w: 230,
+          h: 42,
+          label: "START MISSION",
+          accent: "#52f29b",
+          onClick: startGame
+        }),
+        createButton({
+          x: CANVAS_WIDTH / 2 - 115,
+          y: CANVAS_HEIGHT / 2 + 66,
+          w: 230,
+          h: 40,
+          label: "HOW TO PLAY",
+          accent: "#5ce1e6",
+          onClick: function () {
+            stateManager.setState(STATES.HOWTO);
+          }
+        })
+      ],
+      update: function (dt) {
+        updateParticles(dt);
+      },
+      draw: function () {
+        drawBackgroundGrid();
+        drawParticlesAndText();
+        drawModalPanel(
+          "TOXIC ZONE",
+          "2D Top-Down Respirator Survival",
+          "Cross 5 contaminated sectors before your respirator filter fails.",
+          "#52f29b",
+          560,
+          290
+        );
+        drawButtons(this.buttons, mouse);
+      }
+    },
+
+    [STATES.HOWTO]: {
+      buttons: [
+        createButton({
+          x: CANVAS_WIDTH / 2 - 210,
+          y: CANVAS_HEIGHT / 2 + 108,
+          w: 195,
+          h: 40,
+          label: "BACK TO MENU",
+          accent: "#5ce1e6",
+          onClick: function () {
+            stateManager.setState(STATES.MENU);
+          }
+        }),
+        createButton({
+          x: CANVAS_WIDTH / 2 + 15,
+          y: CANVAS_HEIGHT / 2 + 108,
+          w: 195,
+          h: 40,
+          label: "START MISSION",
+          accent: "#52f29b",
+          onClick: startGame
+        })
+      ],
+      update: function (dt) {
+        updateParticles(dt);
+      },
+      draw: function () {
+        drawBackgroundGrid();
+        drawParticlesAndText();
+        drawModalPanel("SURVIVAL BRIEFING", "", "", "#5ce1e6", 620, 340);
+
+        const lines = [
+          "MOVE: WASD or Arrow Keys   |   SPRINT: Hold Shift (drains filter faster)",
+          "PAUSE: P or Esc            |   RETRY SECTOR: R",
+          "FILTER CAPACITY: Depletes continuously in toxic air and gas clouds.",
+          "SUIT HEALTH: Drops rapidly once your filter hits 0%.",
+          "GREEN CANISTERS: Restore filter capacity on pickup.",
+          "CYAN O2 VENTS: Stand inside to recharge your filter safely.",
+          "EXTRACTION AIRLOCK: Reach the glowing cyan EXIT ring to clear each sector."
+        ];
+
+        ctx.textAlign = "left";
+        ctx.font = "12px monospace";
+        const startX = CANVAS_WIDTH / 2 - 275;
+        let y = CANVAS_HEIGHT / 2 - 70;
+        for (let i = 0; i < lines.length; i++) {
+          ctx.fillStyle = i < 2 ? "#a8f7fa" : "#d4e6de";
+          ctx.fillText(lines[i], startX, y);
+          y += 24;
+        }
+
+        drawButtons(this.buttons, mouse);
+      }
+    },
+
+    [STATES.PLAYING]: {
+      buttons: [
+        createButton({
+          x: CANVAS_WIDTH - 92,
+          y: 12,
+          w: 76,
+          h: 30,
+          label: "PAUSE",
+          accent: "#5ce1e6",
+          font: "bold 12px monospace",
+          onClick: function () {
+            stateManager.setState(STATES.PAUSED);
+          }
+        })
+      ],
+      update: function (dt) {
+        updatePlaying(dt);
+      },
+      draw: function () {
+        const lvl = levels[state.levelIndex];
+        drawWorld(lvl);
+        drawButtons(this.buttons, mouse);
+      }
+    },
+
+    [STATES.PAUSED]: {
+      buttons: [
+        createButton({
+          x: CANVAS_WIDTH / 2 - 110,
+          y: CANVAS_HEIGHT / 2 - 6,
+          w: 220,
+          h: 38,
+          label: "RESUME",
+          accent: "#52f29b",
+          onClick: function () {
+            stateManager.setState(STATES.PLAYING);
+          }
+        }),
+        createButton({
+          x: CANVAS_WIDTH / 2 - 110,
+          y: CANVAS_HEIGHT / 2 + 42,
+          w: 220,
+          h: 38,
+          label: "RESTART SECTOR",
+          accent: "#f5b041",
+          onClick: retryLevel
+        }),
+        createButton({
+          x: CANVAS_WIDTH / 2 - 110,
+          y: CANVAS_HEIGHT / 2 + 90,
+          w: 220,
+          h: 38,
+          label: "MAIN MENU",
+          accent: "#5ce1e6",
+          onClick: function () {
+            stateManager.setState(STATES.MENU);
+          }
+        })
+      ],
+      update: function () {
+        // Frozen while paused
+      },
+      draw: function () {
+        const lvl = levels[state.levelIndex];
+        drawWorld(lvl);
+        drawModalPanel(
+          "MISSION PAUSED",
+          lvl.name,
+          "Press P or Esc to resume",
+          "#5ce1e6",
+          460,
+          300
+        );
+        drawButtons(this.buttons, mouse);
+      }
+    },
+
+    [STATES.LEVEL_COMPLETED]: {
+      buttons: [
+        createButton({
+          x: CANVAS_WIDTH / 2 - 205,
+          y: CANVAS_HEIGHT / 2 + 54,
+          w: 195,
+          h: 42,
+          label: "NEXT SECTOR",
+          accent: "#5ce1e6",
+          onClick: nextLevel
+        }),
+        createButton({
+          x: CANVAS_WIDTH / 2 + 10,
+          y: CANVAS_HEIGHT / 2 + 54,
+          w: 195,
+          h: 42,
+          label: "MAIN MENU",
+          accent: "#88a398",
+          onClick: function () {
+            stateManager.setState(STATES.MENU);
+          }
+        })
+      ],
+      update: function (dt) {
+        updateParticles(dt);
+      },
+      draw: function () {
+        const lvl = levels[state.levelIndex];
+        drawWorld(lvl);
+        drawModalPanel(
+          "AIRLOCK REACHED",
+          "Sector " + (state.levelIndex + 1) + " Cleared in " + state.levelTime.toFixed(1) + "s  |  Score: " + state.score,
+          "Filter & suit integrity bonuses applied.",
+          "#5ce1e6",
+          560,
+          260
+        );
+        drawButtons(this.buttons, mouse);
+      }
+    },
+
+    [STATES.GAME_OVER]: {
+      buttons: [
+        createButton({
+          x: CANVAS_WIDTH / 2 - 205,
+          y: CANVAS_HEIGHT / 2 + 54,
+          w: 195,
+          h: 42,
+          label: "RETRY SECTOR",
+          accent: "#ff5566",
+          onClick: retryLevel
+        }),
+        createButton({
+          x: CANVAS_WIDTH / 2 + 10,
+          y: CANVAS_HEIGHT / 2 + 54,
+          w: 195,
+          h: 42,
+          label: "MAIN MENU",
+          accent: "#5ce1e6",
+          onClick: function () {
+            stateManager.setState(STATES.MENU);
+          }
+        })
+      ],
+      update: function (dt) {
+        updateParticles(dt);
+      },
+      draw: function () {
+        const lvl = levels[state.levelIndex];
+        drawWorld(lvl);
+        drawModalPanel(
+          "RESPIRATOR FAILURE",
+          "Toxic exposure overwhelmed your suit in Sector " + (state.levelIndex + 1) + ".",
+          "Collect canisters or use cyan O2 vents to survive.",
+          "#ff5566",
+          560,
+          260
+        );
+        drawButtons(this.buttons, mouse);
+      }
+    },
+
+    [STATES.WIN]: {
+      buttons: [
+        createButton({
+          x: CANVAS_WIDTH / 2 - 205,
+          y: CANVAS_HEIGHT / 2 + 54,
+          w: 195,
+          h: 42,
+          label: "PLAY AGAIN",
+          accent: "#52f29b",
+          onClick: startGame
+        }),
+        createButton({
+          x: CANVAS_WIDTH / 2 + 10,
+          y: CANVAS_HEIGHT / 2 + 54,
+          w: 195,
+          h: 42,
+          label: "MAIN MENU",
+          accent: "#5ce1e6",
+          onClick: function () {
+            stateManager.setState(STATES.MENU);
+          }
+        })
+      ],
+      update: function (dt) {
+        updateParticles(dt);
+      },
+      draw: function () {
+        const lvl = levels[state.levelIndex];
+        drawWorld(lvl);
+        drawModalPanel(
+          "EXTRACTION COMPLETE",
+          "All 5 Sectors Cleared! Time: " + state.totalTime.toFixed(1) + "s  |  Score: " + state.score,
+          "You survived the Toxic Zone.",
+          "#52f29b",
+          560,
+          260
+        );
+        drawButtons(this.buttons, mouse);
+      }
     }
-  }
+  };
+
+  const stateManager = {
+    current: STATES.MENU,
+    setState: function (nextState) {
+      if (!stateHandlers[nextState]) {
+        return;
+      }
+      this.current = nextState;
+      updateCursorForButtons(this.getButtons(), mouse);
+    },
+    getButtons: function () {
+      const handler = stateHandlers[this.current];
+      return handler && handler.buttons ? handler.buttons : [];
+    },
+    update: function (dt) {
+      const handler = stateHandlers[this.current];
+      if (handler && typeof handler.update === "function") {
+        handler.update(dt);
+      }
+    },
+    draw: function () {
+      const handler = stateHandlers[this.current];
+      if (handler && typeof handler.draw === "function") {
+        handler.draw();
+      }
+    }
+  };
 
   window.addEventListener("keydown", function (e) {
     keys[e.code] = true;
 
-    if (e.code === "Space" || e.code === "Enter") {
-      if (state.mode !== "PLAYING") {
-        e.preventDefault();
-        handleActionTrigger();
+    if (e.code === "Escape" || e.code === "KeyP") {
+      if (stateManager.current === STATES.PLAYING) {
+        stateManager.setState(STATES.PAUSED);
+      } else if (stateManager.current === STATES.PAUSED) {
+        stateManager.setState(STATES.PLAYING);
       }
     } else if (e.code === "KeyR") {
-      if (state.mode === "PLAYING" || state.mode === "GAME_OVER") {
+      if (stateManager.current === STATES.PLAYING || stateManager.current === STATES.GAME_OVER) {
+        retryLevel();
+      }
+    } else if (e.code === "Space" || e.code === "Enter") {
+      if (stateManager.current === STATES.MENU || stateManager.current === STATES.WIN) {
+        e.preventDefault();
+        startGame();
+      } else if (stateManager.current === STATES.LEVEL_COMPLETED) {
+        e.preventDefault();
+        nextLevel();
+      } else if (stateManager.current === STATES.GAME_OVER) {
+        e.preventDefault();
         retryLevel();
       }
     }
@@ -771,10 +1148,24 @@
     keys[e.code] = false;
   });
 
-  canvas.addEventListener("click", function () {
-    if (state.mode !== "PLAYING") {
-      handleActionTrigger();
-    }
+  canvas.addEventListener("mousemove", function (e) {
+    const pos = getCanvasMousePos(e);
+    mouse.x = pos.x;
+    mouse.y = pos.y;
+    updateCursorForButtons(stateManager.getButtons(), mouse);
+  });
+
+  canvas.addEventListener("mouseleave", function () {
+    mouse.x = -1;
+    mouse.y = -1;
+    canvas.style.cursor = "default";
+  });
+
+  canvas.addEventListener("click", function (e) {
+    const pos = getCanvasMousePos(e);
+    mouse.x = pos.x;
+    mouse.y = pos.y;
+    handleButtonsClick(stateManager.getButtons(), mouse);
   });
 
   function loop(now) {
@@ -784,11 +1175,12 @@
     const dt = Math.min((now - state.lastTime) / 1000, 0.05);
     state.lastTime = now;
 
-    update(dt);
-    render();
+    stateManager.update(dt);
+    stateManager.draw();
     requestAnimationFrame(loop);
   }
 
   initAmbientSpores();
+  stateManager.setState(STATES.MENU);
   requestAnimationFrame(loop);
 })();
