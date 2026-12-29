@@ -52,6 +52,8 @@
     tutorialStep: 0,
     tutorialMoveDist: 0,
     lastTime: 0,
+    muted: false,
+    lowFilterBeepTimer: 0,
     gameOverReason: "",
     player: {
       x: 0,
@@ -177,6 +179,64 @@
     }
   }
 
+  // --- Web Audio API Sound Effects (unlocked on first click) ---
+  let audioCtx = null;
+  let audioUnlocked = false;
+
+  function unlockAudio() {
+    if (audioUnlocked && audioCtx) {
+      if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+        audioCtx.resume();
+      }
+      return;
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    audioCtx = new AudioCtx();
+    if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+      audioCtx.resume();
+    }
+    audioUnlocked = true;
+  }
+
+  function playTone(startFreq, endFreq, duration, type, volume, delay) {
+    if (!audioCtx || state.muted) return;
+    const now = audioCtx.currentTime + (delay || 0);
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(startFreq, now);
+    if (endFreq && endFreq !== startFreq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(volume || 0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playSound(kind) {
+    if (state.muted || !audioUnlocked || !audioCtx) return;
+    if (kind === "canister") {
+      playTone(520, 680, 0.08, "sine", 0.12, 0);
+      playTone(760, 960, 0.12, "triangle", 0.12, 0.06);
+    } else if (kind === "barrel") {
+      playTone(170, 65, 0.18, "sawtooth", 0.15, 0);
+    } else if (kind === "lowFilter") {
+      playTone(880, 880, 0.09, "square", 0.07, 0);
+    } else if (kind === "levelComplete") {
+      playTone(440, 440, 0.1, "triangle", 0.12, 0);
+      playTone(554, 554, 0.1, "triangle", 0.12, 0.09);
+      playTone(659, 659, 0.18, "triangle", 0.14, 0.18);
+    } else if (kind === "gameOver") {
+      playTone(300, 240, 0.14, "sawtooth", 0.12, 0);
+      playTone(220, 160, 0.16, "sawtooth", 0.12, 0.13);
+      playTone(150, 95, 0.24, "sawtooth", 0.12, 0.28);
+    }
+  }
+
   function clearKeys() {
     for (const code in keys) {
       keys[code] = false;
@@ -196,6 +256,7 @@
     state.currentLevel = lvl;
     state.levelTime = 0;
     state.timeLeft = lvl.timeLimit || 0;
+    state.lowFilterBeepTimer = 0;
     state.gameOverReason = "";
     state.tutorialStep = 0;
     state.tutorialMoveDist = 0;
@@ -417,6 +478,7 @@
 
     if (state.timeLeft <= 0) {
       clearKeys();
+      playSound("gameOver");
       state.gameOverReason = "Time up";
       stateManager.setState(STATES.GAME_OVER);
       return;
@@ -500,6 +562,7 @@
 
             spawnBurst(p.x, p.y, "#ff9f1c", 14);
             addFloatingText(p.x, p.y - 14, "-15%", "#ffb347");
+            playSound("barrel");
           }
         } else if (rawH.type === "vent") {
           const vs = getVentState(rawH, state.levelTime);
@@ -532,6 +595,7 @@
         p.exposureTimer = Math.max(0, p.exposureTimer - dt);
         if (p.exposureTimer <= 0) {
           clearKeys();
+          playSound("gameOver");
           spawnBurst(p.x, p.y, "#ff5566", 24);
           state.gameOverReason = "Filter exhausted";
           stateManager.setState(STATES.GAME_OVER);
@@ -542,6 +606,17 @@
       p.exposure = 0;
       p.exposureActive = false;
       p.exposureTimer = EXPOSURE_COUNTDOWN_MAX;
+    }
+
+    // Low filter beep once per second
+    if (p.filter <= 25) {
+      state.lowFilterBeepTimer += dt;
+      if (state.lowFilterBeepTimer >= 1.0) {
+        state.lowFilterBeepTimer -= 1.0;
+        playSound("lowFilter");
+      }
+    } else {
+      state.lowFilterBeepTimer = 0;
     }
 
     // Tutorial progression on Level 1 (advance each hint only after player does the action)
@@ -565,6 +640,7 @@
         const gain = c.amount || 35;
         p.filter = Math.min(p.maxFilter, p.filter + gain);
         state.score += 100;
+        playSound("canister");
         spawnBurst(c.x, c.y, "#4da6ff", 14);
         addFloatingText(c.x, c.y - 12, "+" + gain, "#7ec8ff");
         state.canisters.splice(i, 1);
@@ -587,6 +663,7 @@
 
     // Check death
     if (p.health <= 0) {
+      playSound("gameOver");
       spawnBurst(p.x, p.y, "#ff5566", 24);
       state.gameOverReason = "Toxic exposure overwhelmed your suit in Sector " + (state.levelIndex + 1) + ".";
       stateManager.setState(STATES.GAME_OVER);
@@ -600,6 +677,7 @@
       state.lastTimeBonus = timeBonus;
       state.lastFilterBonus = filterBonus;
       state.score += timeBonus + filterBonus;
+      playSound("levelComplete");
       spawnBurst(lvl.exit.x, lvl.exit.y, "#38ef7d", 24);
       clearKeys();
       if (state.levelIndex + 1 >= levels.length) {
@@ -1540,9 +1618,20 @@
           "Cross 5 contaminated sectors before your respirator filter fails.",
           "#52f29b",
           560,
-          290
+          310
         );
         drawButtons(this.buttons, mouse);
+
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = "bold 12px monospace";
+        ctx.fillStyle = state.muted ? "#ff6b78" : "#7ec8ff";
+        ctx.fillText(
+          state.muted ? "SOUND: MUTED  (Press M to Unmute)" : "SOUND: ON  (Press M to Mute)",
+          CANVAS_WIDTH / 2,
+          CANVAS_HEIGHT / 2 + 132
+        );
+        ctx.restore();
       }
     },
 
@@ -1871,6 +1960,8 @@
       } else if (stateManager.current === STATES.PAUSED) {
         stateManager.setState(STATES.PLAYING);
       }
+    } else if (e.code === "KeyM") {
+      state.muted = !state.muted;
     } else if (e.code === "KeyR") {
       if (stateManager.current === STATES.PLAYING || stateManager.current === STATES.PAUSED || stateManager.current === STATES.GAME_OVER) {
         retryLevel();
@@ -1921,6 +2012,7 @@
   });
 
   canvas.addEventListener("click", function (e) {
+    unlockAudio();
     const pos = getCanvasMousePos(e);
     mouse.x = pos.x;
     mouse.y = pos.y;
