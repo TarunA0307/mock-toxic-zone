@@ -991,7 +991,7 @@
 
   function drawHUD(lvl) {
     const p = state.player;
-    ctx.fillStyle = "rgba(9, 13, 15, 0.94)";
+    ctx.fillStyle = "rgba(9, 13, 15, 0.96)";
     ctx.fillRect(0, 0, CANVAS_WIDTH, HUD_HEIGHT);
     ctx.strokeStyle = "#1f332c";
     ctx.lineWidth = 1.5;
@@ -1000,46 +1000,42 @@
     ctx.lineTo(CANVAS_WIDTH, HUD_HEIGHT);
     ctx.stroke();
 
-    // Filter bar: green > 50, yellow > 25, red <= 25
+    // Left Zone (x: 14..210): Filter bar with percentage + Score
     const fRatio = p.filter / p.maxFilter;
     const fPct = fRatio * 100;
     const fColor = fPct > 50 ? "#48db76" : fPct > 25 ? "#f4d03f" : "#ff4d5a";
-    drawBar(16, 8, 190, 15, fRatio, fColor, "FILTER " + Math.ceil(p.filter) + "%");
+    drawBar(14, 8, 196, 16, fRatio, fColor, "FILTER " + Math.ceil(p.filter) + "%");
 
-    // Health bar
-    const hRatio = p.health / MAX_HEALTH;
-    const hColor = hRatio > 0.45 ? "#5ce1e6" : "#ff4d5a";
-    drawBar(16, 27, 190, 15, hRatio, hColor, "SUIT HP " + Math.ceil(p.health) + "%");
-
-    // Center level title
-    ctx.fillStyle = "#d9ece3";
-    ctx.font = "bold 13px monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(lvl.name, CANVAS_WIDTH / 2 - 20, 20);
-
-    ctx.fillStyle = p.inSafePocket ? "#6de8f0" : p.exposure > 8 ? "#a6ff6e" : "#7e998e";
-    ctx.font = "11px monospace";
-    const statusText = p.inSafePocket
-      ? "O2 SCRUBBER ACTIVE (RECHARGING)"
-      : "TOXICITY: " + p.exposure.toFixed(1) + "/s" + (p.careful ? " [CAREFUL]" : "");
-    ctx.fillText(statusText, CANVAS_WIDTH / 2 - 20, 38);
-
-    // Right stats & time limit (shifted left of Pause button)
-    const remainingCanisters = state.canisters.filter(function (c) {
-      return !c.collected;
-    }).length;
-    const timeLeft = lvl.timeLimit ? Math.max(0, lvl.timeLimit - state.levelTime) : 0;
-    ctx.textAlign = "right";
-    ctx.fillStyle = timeLeft <= 10 ? "#ff6b78" : "#bfe0d1";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#bfe0d1";
     ctx.font = "bold 12px monospace";
+    ctx.fillText("SCORE: " + state.score, 14, 40, 196);
+
+    // Center Zone (x: 230..650): Level number out of 5 + Level name + P/R reminder
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#e6f5ee";
+    ctx.font = "bold 13px monospace";
     ctx.fillText(
-      "LVL " + (state.levelIndex + 1) + "/" + levels.length + "  |  TIME: " + timeLeft.toFixed(1) + "s  |  CANISTERS: " + remainingCanisters,
-      CANVAS_WIDTH - 104,
-      20
+      "LEVEL " + (state.levelIndex + 1) + "/" + levels.length + "  •  " + lvl.name,
+      450,
+      20,
+      400
     );
+
     ctx.fillStyle = "#7a948a";
     ctx.font = "11px monospace";
-    ctx.fillText("WASD/Arrows: Move | Shift: Careful | P: Pause | R: Restart", CANVAS_WIDTH - 104, 38);
+    ctx.fillText("P: Pause   |   R: Restart", 450, 39, 360);
+
+    // Right Zone (x: 660..856): Time left + Canisters remaining
+    const timeLeft = lvl.timeLimit ? Math.max(0, lvl.timeLimit - state.levelTime) : 0;
+    ctx.textAlign = "right";
+    ctx.fillStyle = timeLeft <= 10 ? "#ff6b78" : "#d9ece3";
+    ctx.font = "bold 12px monospace";
+    ctx.fillText("TIME LEFT: " + timeLeft.toFixed(1) + "s", 856, 20, 185);
+
+    ctx.fillStyle = "#7ec8ff";
+    ctx.font = "11px monospace";
+    ctx.fillText("CANISTERS: " + state.canisters.length, 856, 39, 185);
   }
 
   function drawHazards(lvl) {
