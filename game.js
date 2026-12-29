@@ -27,6 +27,14 @@
     WIN: "win"
   };
 
+  const TUTORIAL_HINTS = [
+    "Move with WASD or Arrow Keys",
+    "Hold Shift for careful walking",
+    "Enter the gas and watch the filter",
+    "Collect a canister",
+    "Reach the exit"
+  ];
+
   const keys = Object.create(null);
   const mouse = { x: -1, y: -1 };
 
@@ -38,6 +46,8 @@
     totalTime: 0,
     score: 0,
     levelStartScore: 0,
+    tutorialStep: 0,
+    tutorialMoveDist: 0,
     lastTime: 0,
     gameOverReason: "",
     player: {
@@ -203,6 +213,8 @@
     state.levelTime = 0;
     state.timeLeft = lvl.timeLimit || 0;
     state.gameOverReason = "";
+    state.tutorialStep = 0;
+    state.tutorialMoveDist = 0;
     state.particles = [];
     state.floatingTexts = [];
 
@@ -496,6 +508,20 @@
       p.exposureTimer = EXPOSURE_COUNTDOWN_MAX;
     }
 
+    // Tutorial progression on Level 1 (advance each hint only after player does the action)
+    if (state.levelIndex === 0) {
+      if (state.tutorialStep === 0 && moving) {
+        state.tutorialMoveDist += Math.hypot(p.vx * dt, p.vy * dt);
+        if (state.tutorialMoveDist >= 30) {
+          state.tutorialStep = 1;
+        }
+      } else if (state.tutorialStep === 1 && p.careful) {
+        state.tutorialStep = 2;
+      } else if (state.tutorialStep === 2 && p.inToxicZone) {
+        state.tutorialStep = 3;
+      }
+    }
+
     // Collect canisters (+35% filter max 100, +100 score, floating +35, remove canister)
     for (let i = state.canisters.length - 1; i >= 0; i--) {
       const c = state.canisters[i];
@@ -506,6 +532,9 @@
         spawnBurst(c.x, c.y, "#4da6ff", 14);
         addFloatingText(c.x, c.y - 12, "+" + gain, "#7ec8ff");
         state.canisters.splice(i, 1);
+        if (state.levelIndex === 0 && state.tutorialStep === 3) {
+          state.tutorialStep = 4;
+        }
       }
     }
 
@@ -1066,6 +1095,32 @@
     }
   }
 
+  function drawTutorialHint() {
+    if (state.levelIndex !== 0 || stateManager.current !== STATES.PLAYING) return;
+    const hint = TUTORIAL_HINTS[state.tutorialStep];
+    if (!hint) return;
+
+    ctx.save();
+    ctx.font = "bold 13px monospace";
+    const textW = Math.max(240, ctx.measureText(hint).width + 34);
+    const boxX = CANVAS_WIDTH / 2 - textW / 2;
+    const boxY = CANVAS_HEIGHT - 38;
+
+    ctx.fillStyle = "rgba(10, 18, 22, 0.9)";
+    ctx.strokeStyle = "#5ce1e6";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, textW, 28, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#d9f7fa";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(hint, CANVAS_WIDTH / 2, boxY + 14.5);
+    ctx.restore();
+  }
+
   function drawWorld(lvl) {
     drawBackgroundGrid();
     drawSafePockets(lvl);
@@ -1078,6 +1133,7 @@
     drawParticlesAndText();
     drawDangerVignette();
     drawHUD(lvl);
+    drawTutorialHint();
   }
 
   function drawModalPanel(title, subtitle, detail, accentColor, boxW, boxH) {

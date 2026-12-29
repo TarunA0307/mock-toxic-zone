@@ -10,29 +10,29 @@
   const LEVELS = [
     {
       id: 1,
-      name: "SECTOR 01 // PERIMETER",
-      start: { x: 75, y: 295 },
-      exit: { x: 885, y: 295, r: 24 },
-      timeLimit: 45,
+      name: "TUTORIAL CHAMBER",
+      start: { x: 80, y: 295 },
+      exit: { x: 880, y: 295, r: 24 },
+      timeLimit: 90,
       maxFilter: 100,
       baseDrain: 0,
       walls: [
-        { x: 455, y: 170, w: 48, h: 220 }
+        { x: 210, y: 90, w: 36, h: 165 },
+        { x: 210, y: 340, w: 36, h: 165 },
+        { x: 470, y: 185, w: 40, h: 220 },
+        { x: 720, y: 90, w: 36, h: 160 },
+        { x: 720, y: 340, w: 36, h: 165 }
       ],
       toxicZones: [
-        { x: 250, y: 155, w: 135, h: 115, intensity: 11 },
-        { x: 650, y: 360, r: 75, intensity: 12 }
+        { x: 355, y: 295, r: 52, intensity: 12 },
+        { x: 615, y: 295, r: 52, intensity: 12 }
       ],
       canisters: [
-        { x: 310, y: 370, amount: 35 },
-        { x: 650, y: 210, amount: 35 }
+        { x: 490, y: 130, amount: 35 },
+        { x: 615, y: 425, amount: 35 }
       ],
-      hazards: [
-        { type: "spore", x: 540, y: 295, r: 36, intensity: 10 }
-      ],
-      safePockets: [
-        { x: 150, y: 295, r: 36, recharge: 10 }
-      ]
+      hazards: [],
+      safePockets: []
     },
     {
       id: 2,
