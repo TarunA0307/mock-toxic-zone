@@ -34,8 +34,10 @@
     levelIndex: 0,
     currentLevel: null,
     levelTime: 0,
+    timeLeft: 0,
     totalTime: 0,
     score: 0,
+    levelStartScore: 0,
     lastTime: 0,
     gameOverReason: "",
     player: {
@@ -199,6 +201,7 @@
     state.levelIndex = index;
     state.currentLevel = lvl;
     state.levelTime = 0;
+    state.timeLeft = lvl.timeLimit || 0;
     state.gameOverReason = "";
     state.particles = [];
     state.floatingTexts = [];
@@ -226,12 +229,14 @@
   function startGame() {
     state.totalTime = 0;
     state.score = 0;
+    state.levelStartScore = 0;
     loadLevel(0);
     stateManager.setState(STATES.PLAYING);
   }
 
   function nextLevel() {
     if (state.levelIndex + 1 < levels.length) {
+      state.levelStartScore = state.score;
       loadLevel(state.levelIndex + 1);
       stateManager.setState(STATES.PLAYING);
     } else {
@@ -240,6 +245,7 @@
   }
 
   function retryLevel() {
+    state.score = state.levelStartScore;
     loadLevel(state.levelIndex);
     stateManager.setState(STATES.PLAYING);
   }
@@ -396,9 +402,11 @@
     const p = state.player;
     state.levelTime += dt;
     state.totalTime += dt;
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
 
-    if (lvl.timeLimit && state.levelTime >= lvl.timeLimit) {
-      state.gameOverReason = "Containment lockdown timer expired in Sector " + (state.levelIndex + 1) + ".";
+    if (state.timeLeft <= 0) {
+      clearKeys();
+      state.gameOverReason = "Time up";
       stateManager.setState(STATES.GAME_OVER);
       return;
     }
@@ -511,9 +519,9 @@
 
     // Check glowing green airlock collision
     if (dist(p.x, p.y, lvl.exit.x, lvl.exit.y) <= lvl.exit.r + PLAYER_RADIUS) {
+      const timeBonus = Math.round(state.timeLeft * 10);
       const filterBonus = Math.round(p.filter * 5);
-      const hpBonus = Math.round(p.health * 2);
-      state.score += 250 + filterBonus + hpBonus;
+      state.score += timeBonus + filterBonus;
       spawnBurst(lvl.exit.x, lvl.exit.y, "#38ef7d", 24);
       clearKeys();
       if (state.levelIndex + 1 >= levels.length) {
@@ -1027,7 +1035,7 @@
     ctx.fillText("P: Pause   |   R: Restart", 450, 39, 360);
 
     // Right Zone (x: 660..856): Time left + Canisters remaining
-    const timeLeft = lvl.timeLimit ? Math.max(0, lvl.timeLimit - state.levelTime) : 0;
+    const timeLeft = state.timeLeft;
     ctx.textAlign = "right";
     ctx.fillStyle = timeLeft <= 10 ? "#ff6b78" : "#d9ece3";
     ctx.font = "bold 12px monospace";
