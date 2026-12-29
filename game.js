@@ -3,9 +3,9 @@
 
   const CANVAS_WIDTH = 960;
   const CANVAS_HEIGHT = 540;
-  const HUD_HEIGHT = 54;
-  const PLAYER_RADIUS = 12;
-  const PLAYER_SPEED = 175;
+  const HUD_HEIGHT = 50;
+  const PLAYER_RADIUS = 14;
+  const PLAYER_SPEED = 200;
   const CAREFUL_WALK_MULTIPLIER = 0.55;
   const CAREFUL_FILTER_MULT = 0.85;
   const MAX_HEALTH = 100;
@@ -256,8 +256,8 @@
   }
 
   function resolveWallCollisions(player, walls) {
-    player.x = clamp(player.x, PLAYER_RADIUS + 8, CANVAS_WIDTH - PLAYER_RADIUS - 8);
-    player.y = clamp(player.y, HUD_HEIGHT + PLAYER_RADIUS + 6, CANVAS_HEIGHT - PLAYER_RADIUS - 8);
+    player.x = clamp(player.x, PLAYER_RADIUS + 6, CANVAS_WIDTH - PLAYER_RADIUS - 6);
+    player.y = clamp(player.y, HUD_HEIGHT + PLAYER_RADIUS + 4, CANVAS_HEIGHT - PLAYER_RADIUS - 6);
 
     for (let i = 0; i < walls.length; i++) {
       const w = walls[i];
@@ -597,34 +597,63 @@
     ctx.rotate(p.angle);
 
     // Subtle flashlight / visor cone
-    const coneGrad = ctx.createRadialGradient(6, 0, 2, 24, 0, 72);
-    coneGrad.addColorStop(0, "rgba(215, 255, 235, 0.16)");
-    coneGrad.addColorStop(1, "rgba(215, 255, 235, 0)");
+    const coneGrad = ctx.createRadialGradient(6, 0, 2, 26, 0, 76);
+    coneGrad.addColorStop(0, "rgba(255, 248, 195, 0.16)");
+    coneGrad.addColorStop(1, "rgba(255, 248, 195, 0)");
     ctx.fillStyle = coneGrad;
     ctx.beginPath();
     ctx.moveTo(4, 0);
-    ctx.arc(4, 0, 72, -0.42, 0.42);
+    ctx.arc(4, 0, 76, -0.42, 0.42);
     ctx.closePath();
     ctx.fill();
 
-    // Filter backpack indicator
+    // Hazmat air/filter backpack
     const filterRatio = p.filter / p.maxFilter;
-    ctx.fillStyle = filterRatio > 0.45 ? "#48db76" : filterRatio > 0.2 ? "#f5b041" : "#ff4d5a";
-    ctx.fillRect(-13, -6, 5, 12);
-
-    // Suit body
-    ctx.fillStyle = "#cfd8dc";
-    ctx.strokeStyle = "#263238";
-    ctx.lineWidth = 2;
+    ctx.fillStyle = "#343b3e";
+    ctx.strokeStyle = "#1b2022";
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(0, 0, PLAYER_RADIUS, 0, Math.PI * 2);
+    ctx.roundRect(-14, -7, 7, 14, 2);
     ctx.fill();
     ctx.stroke();
 
-    // Respirator visor
+    ctx.fillStyle = filterRatio > 0.45 ? "#48db76" : filterRatio > 0.2 ? "#f5b041" : "#ff4d5a";
+    ctx.fillRect(-13, -5, 3, 10);
+
+    // Yellow hazmat shoulders / torso (~28px wide)
+    ctx.fillStyle = "#e6be25";
+    ctx.strokeStyle = "#2b240b";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(-1, 0, 10, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Gloved hands
+    ctx.fillStyle = "#2a3236";
+    ctx.beginPath();
+    ctx.arc(8, -8, 3.2, 0, Math.PI * 2);
+    ctx.arc(8, 8, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Yellow hazmat hood / helmet
+    ctx.fillStyle = "#f9dc4a";
+    ctx.strokeStyle = "#2b240b";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(1, 0, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Respirator mask & visor
+    ctx.fillStyle = "#1c262b";
+    ctx.beginPath();
+    ctx.arc(5, 0, 6, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.fill();
+
     ctx.fillStyle = p.filter > 0 ? "#4dd0e1" : "#ff5252";
     ctx.beginPath();
-    ctx.arc(5, 0, 5, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.arc(5.5, 0, 4.5, -Math.PI * 0.38, Math.PI * 0.38);
     ctx.fill();
 
     ctx.restore();
@@ -707,25 +736,25 @@
     // Filter bar
     const fRatio = p.filter / p.maxFilter;
     const fColor = fRatio > 0.45 ? "#48db76" : fRatio > 0.2 ? "#f5b041" : "#ff4d5a";
-    drawBar(16, 10, 190, 15, fRatio, fColor, "FILTER " + Math.ceil(p.filter) + "/" + p.maxFilter);
+    drawBar(16, 8, 190, 15, fRatio, fColor, "FILTER " + Math.ceil(p.filter) + "/" + p.maxFilter);
 
     // Health bar
     const hRatio = p.health / MAX_HEALTH;
     const hColor = hRatio > 0.45 ? "#5ce1e6" : "#ff4d5a";
-    drawBar(16, 30, 190, 15, hRatio, hColor, "SUIT HP " + Math.ceil(p.health) + "%");
+    drawBar(16, 27, 190, 15, hRatio, hColor, "SUIT HP " + Math.ceil(p.health) + "%");
 
     // Center level title
     ctx.fillStyle = "#d9ece3";
     ctx.font = "bold 13px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(lvl.name, CANVAS_WIDTH / 2 - 20, 22);
+    ctx.fillText(lvl.name, CANVAS_WIDTH / 2 - 20, 20);
 
     ctx.fillStyle = p.inSafePocket ? "#6de8f0" : p.exposure > 8 ? "#a6ff6e" : "#7e998e";
     ctx.font = "11px monospace";
     const statusText = p.inSafePocket
       ? "O2 SCRUBBER ACTIVE (RECHARGING)"
       : "TOXICITY: " + p.exposure.toFixed(1) + "/s" + (p.careful ? " [CAREFUL]" : "");
-    ctx.fillText(statusText, CANVAS_WIDTH / 2 - 20, 40);
+    ctx.fillText(statusText, CANVAS_WIDTH / 2 - 20, 38);
 
     // Right stats & controls (shifted left of Pause button)
     const remainingCanisters = state.canisters.filter(function (c) {
@@ -737,11 +766,11 @@
     ctx.fillText(
       "LVL " + (state.levelIndex + 1) + "/" + levels.length + "  |  CANISTERS: " + remainingCanisters,
       CANVAS_WIDTH - 104,
-      22
+      20
     );
     ctx.fillStyle = "#7a948a";
     ctx.font = "11px monospace";
-    ctx.fillText("WASD/Arrows: Move | Shift: Careful | P: Pause | R: Restart", CANVAS_WIDTH - 104, 40);
+    ctx.fillText("WASD/Arrows: Move | Shift: Careful | P: Pause | R: Restart", CANVAS_WIDTH - 104, 38);
   }
 
   function drawWorld(lvl) {
@@ -914,7 +943,7 @@
       buttons: [
         createButton({
           x: CANVAS_WIDTH - 92,
-          y: 12,
+          y: 10,
           w: 76,
           h: 30,
           label: "PAUSE",
@@ -1139,6 +1168,16 @@
   };
 
   window.addEventListener("keydown", function (e) {
+    if (
+      e.code === "ArrowUp" ||
+      e.code === "ArrowDown" ||
+      e.code === "ArrowLeft" ||
+      e.code === "ArrowRight" ||
+      e.code === "Space"
+    ) {
+      e.preventDefault();
+    }
+
     keys[e.code] = true;
 
     if (e.code === "Escape" || e.code === "KeyP") {
