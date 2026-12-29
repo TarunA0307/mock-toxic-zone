@@ -47,6 +47,8 @@
     totalTime: 0,
     score: 0,
     levelStartScore: 0,
+    lastTimeBonus: 0,
+    lastFilterBonus: 0,
     tutorialStep: 0,
     tutorialMoveDist: 0,
     lastTime: 0,
@@ -226,6 +228,8 @@
     state.totalTime = 0;
     state.score = 0;
     state.levelStartScore = 0;
+    state.lastTimeBonus = 0;
+    state.lastFilterBonus = 0;
     loadLevel(0);
     stateManager.setState(STATES.PLAYING);
   }
@@ -593,6 +597,8 @@
     if (!lvl.exitLocked && dist(p.x, p.y, lvl.exit.x, lvl.exit.y) <= lvl.exit.r + PLAYER_RADIUS) {
       const timeBonus = Math.round(state.timeLeft * 10);
       const filterBonus = Math.round(p.filter * 5);
+      state.lastTimeBonus = timeBonus;
+      state.lastFilterBonus = filterBonus;
       state.score += timeBonus + filterBonus;
       spawnBurst(lvl.exit.x, lvl.exit.y, "#38ef7d", 24);
       clearKeys();
@@ -1658,10 +1664,10 @@
         const lvl = state.currentLevel;
         drawWorld(lvl);
         drawModalPanel(
-          "AIRLOCK REACHED",
-          "Sector " + (state.levelIndex + 1) + " Cleared in " + state.levelTime.toFixed(1) + "s  |  Score: " + state.score,
-          "Filter & suit integrity bonuses applied.",
-          "#5ce1e6",
+          "LEVEL COMPLETE",
+          "Time Bonus: +" + state.lastTimeBonus + "   |   Filter Bonus: +" + state.lastFilterBonus,
+          "Total Score: " + state.score,
+          "#38ef7d",
           560,
           260
         );
@@ -1740,9 +1746,9 @@
         const lvl = state.currentLevel;
         drawWorld(lvl);
         drawModalPanel(
-          "EXTRACTION COMPLETE",
-          "All 5 Sectors Cleared! Time: " + state.totalTime.toFixed(1) + "s  |  Score: " + state.score,
-          "You survived the Toxic Zone.",
+          "VICTORY",
+          "Final Score: " + state.score + "   |   Total Time Played: " + state.totalTime.toFixed(1) + "s",
+          "All 5 levels cleared! You survived the Toxic Zone.",
           "#52f29b",
           560,
           260
