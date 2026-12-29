@@ -1051,7 +1051,6 @@
     ctx.fill();
 
     // Hazmat air/filter backpack
-    const filterRatio = p.filter / p.maxFilter;
     ctx.fillStyle = "#343b3e";
     ctx.strokeStyle = "#1b2022";
     ctx.lineWidth = 1.5;
@@ -1919,7 +1918,11 @@
       if (!stateHandlers[nextState]) {
         return;
       }
+      const prev = this.current;
       this.current = nextState;
+      if (nextState === STATES.MENU && prev !== STATES.HOWTO && prev !== STATES.MENU) {
+        loadLevel(0);
+      }
       updateCursorForButtons(this.getButtons(), mouse);
     },
     getButtons: function () {
