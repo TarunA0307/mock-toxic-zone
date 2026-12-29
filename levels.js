@@ -166,45 +166,65 @@
     },
     {
       id: 5,
-      name: "SECTOR 05 // REACTOR CORE",
-      start: { x: 75, y: 130 },
-      exit: { x: 885, y: 450, r: 24 },
-      timeLimit: 65,
+      name: "CORE REACTOR",
+      start: { x: 75, y: 295 },
+      exit: { x: 885, y: 460, r: 24 },
+      timeLimit: 120,
       maxFilter: 100,
       baseDrain: 0,
       walls: [
-        { x: 230, y: 90, w: 34, h: 240 },
-        { x: 440, y: 220, w: 34, h: 250 },
-        { x: 660, y: 90, w: 34, h: 240 }
+        { x: 200, y: 90, w: 34, h: 155 },
+        { x: 200, y: 345, w: 34, h: 155 },
+        { x: 440, y: 175, w: 36, h: 195 },
+        { x: 675, y: 90, w: 34, h: 160 },
+        { x: 675, y: 340, w: 34, h: 160 }
       ],
       toxicZones: [
-        { x: 340, y: 295, r: 78, intensity: 16 },
-        { x: 550, y: 210, r: 78, intensity: 16 },
-        { x: 770, y: 340, r: 75, intensity: 16 }
+        { x: 310, y: 115, w: 105, h: 85, intensity: 12 },
+        { x: 560, y: 385, r: 52, intensity: 12 }
       ],
       canisters: [
-        { x: 140, y: 450, amount: 35 },
-        { x: 340, y: 130, amount: 35 },
-        { x: 550, y: 450, amount: 35 },
-        { x: 770, y: 140, amount: 35 }
+        { x: 140, y: 460, amount: 35 },
+        { x: 335, y: 465, amount: 35 },
+        { x: 458, y: 115, amount: 35 },
+        { x: 600, y: 115, amount: 35 },
+        { x: 805, y: 140, amount: 35 }
       ],
       hazards: [
         {
           type: "cloud",
-          x: 340, y: 410, r: 44, intensity: 15,
-          patrol: { ax: 290, ay: 410, bx: 400, by: 410, speed: 0.9, phase: 0 }
+          x: 330, y: 295, r: 44, intensity: 20,
+          patrol: { ax: 290, ay: 250, bx: 390, by: 365, speed: 0.8, phase: 0 }
+        },
+        {
+          type: "cloud",
+          x: 785, y: 270, r: 44, intensity: 20,
+          patrol: { ax: 745, ay: 215, bx: 845, by: 345, speed: 0.85, phase: 1.4 }
         },
         {
           type: "vent",
-          x: 550, y: 330, r: 46, intensity: 16,
-          pulse: { minScale: 0.65, maxScale: 1.28, speed: 1.6, phase: 0.8 }
+          x: 565, y: 215, r: 40, phase: 0
+        },
+        {
+          type: "vent",
+          x: 760, y: 445, r: 40, phase: 2.2
+        },
+        {
+          type: "barrel",
+          x: 395, y: 430, r: 17,
+          patrol: { ax: 265, ay: 430, bx: 415, by: 430, speed: 1.2, phase: 0 }
+        },
+        {
+          type: "barrel",
+          x: 615, y: 295, r: 17,
+          patrol: { ax: 515, ay: 295, bx: 645, by: 295, speed: 1.3, phase: 1.1 }
         }
       ],
       safePockets: [
-        { x: 150, y: 280, r: 34, recharge: 13 },
-        { x: 650, y: 450, r: 34, recharge: 13 }
+        { x: 140, y: 295, r: 32, recharge: 0 },
+        { x: 460, y: 445, r: 32, recharge: 0 }
       ],
-      accessCard: { x: 550, y: 120 }
+      accessCard: { x: 140, y: 115 }
     }
   ];
 
