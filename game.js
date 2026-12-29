@@ -7,7 +7,7 @@
   const PLAYER_RADIUS = 14;
   const PLAYER_SPEED = 200;
   const CAREFUL_WALK_MULTIPLIER = 0.5;
-  const CAREFUL_FILTER_MULT = 0.85;
+  const FILTER_DRAIN_PER_SEC = 12;
   const MAX_HEALTH = 100;
 
   const canvas = document.getElementById("gameCanvas");
@@ -458,21 +458,16 @@
       }
     }
 
-    const carefulMult = p.careful ? CAREFUL_FILTER_MULT : 1;
-    if (p.inSafePocket && zoneDrain === 0) {
-      p.exposure = 0;
-      p.filter = Math.min(p.maxFilter, p.filter + pocketRecharge * dt);
-    } else {
-      const rawDrain = (lvl.baseDrain + zoneDrain) * carefulMult;
-      const netDrain = p.inSafePocket ? Math.max(0, rawDrain - pocketRecharge) : rawDrain;
-      p.exposure = netDrain;
+    // Filter drains 12% per second only when inside a toxic zone; unchanged in clean air
+    if (p.inToxicZone) {
+      p.exposure = FILTER_DRAIN_PER_SEC;
       if (p.filter > 0) {
-        p.filter = Math.max(0, p.filter - netDrain * dt);
+        p.filter = Math.max(0, p.filter - FILTER_DRAIN_PER_SEC * dt);
       } else {
-        // Filter depleted: toxic air damages health directly
-        const hpDamage = (10 + zoneDrain * 1.45) * dt;
-        p.health = Math.max(0, p.health - hpDamage);
+        p.health = Math.max(0, p.health - 18 * dt);
       }
+    } else {
+      p.exposure = 0;
     }
 
     // Collect canisters
@@ -775,7 +770,7 @@
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = filterRatio > 0.45 ? "#48db76" : filterRatio > 0.2 ? "#f5b041" : "#ff4d5a";
+    ctx.fillStyle = p.filter > 50 ? "#48db76" : p.filter > 25 ? "#f4d03f" : "#ff4d5a";
     ctx.fillRect(-13, -5, 3, 10);
 
     // Yellow hazmat shoulders / torso (~28px wide)
@@ -909,9 +904,11 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(x, y, w, h);
 
-    ctx.fillStyle = "#e6f2ed";
     ctx.font = "bold 10px monospace";
     ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+    ctx.fillText(label, x + 7, y + h - 3);
+    ctx.fillStyle = "#ffffff";
     ctx.fillText(label, x + 6, y + h - 4);
   }
 
@@ -926,10 +923,11 @@
     ctx.lineTo(CANVAS_WIDTH, HUD_HEIGHT);
     ctx.stroke();
 
-    // Filter bar
+    // Filter bar: green > 50, yellow > 25, red <= 25
     const fRatio = p.filter / p.maxFilter;
-    const fColor = fRatio > 0.45 ? "#48db76" : fRatio > 0.2 ? "#f5b041" : "#ff4d5a";
-    drawBar(16, 8, 190, 15, fRatio, fColor, "FILTER " + Math.ceil(p.filter) + "/" + p.maxFilter);
+    const fPct = fRatio * 100;
+    const fColor = fPct > 50 ? "#48db76" : fPct > 25 ? "#f4d03f" : "#ff4d5a";
+    drawBar(16, 8, 190, 15, fRatio, fColor, "FILTER " + Math.ceil(p.filter) + "%");
 
     // Health bar
     const hRatio = p.health / MAX_HEALTH;

@@ -15,7 +15,7 @@
       exit: { x: 885, y: 295, r: 24 },
       timeLimit: 45,
       maxFilter: 100,
-      baseDrain: 2.0,
+      baseDrain: 0,
       walls: [
         { x: 455, y: 170, w: 48, h: 220 }
       ],
@@ -41,7 +41,7 @@
       exit: { x: 885, y: 450, r: 24 },
       timeLimit: 50,
       maxFilter: 100,
-      baseDrain: 2.5,
+      baseDrain: 0,
       walls: [
         { x: 280, y: 90, w: 40, h: 260 },
         { x: 620, y: 210, w: 40, h: 260 }
@@ -73,7 +73,7 @@
       exit: { x: 885, y: 130, r: 24 },
       timeLimit: 55,
       maxFilter: 100,
-      baseDrain: 2.8,
+      baseDrain: 0,
       walls: [
         { x: 300, y: 260, w: 180, h: 36 },
         { x: 520, y: 140, w: 36, h: 220 }
@@ -104,8 +104,8 @@
       start: { x: 75, y: 295 },
       exit: { x: 885, y: 295, r: 24 },
       timeLimit: 60,
-      maxFilter: 95,
-      baseDrain: 3.2,
+      maxFilter: 100,
+      baseDrain: 0,
       walls: [
         { x: 260, y: 120, w: 36, h: 190 },
         { x: 480, y: 250, w: 36, h: 220 },
@@ -143,8 +143,8 @@
       start: { x: 75, y: 130 },
       exit: { x: 885, y: 450, r: 24 },
       timeLimit: 65,
-      maxFilter: 90,
-      baseDrain: 3.5,
+      maxFilter: 100,
+      baseDrain: 0,
       walls: [
         { x: 230, y: 90, w: 34, h: 240 },
         { x: 440, y: 220, w: 34, h: 250 },
