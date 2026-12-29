@@ -156,13 +156,21 @@
     }
   }
 
+  function clearKeys() {
+    for (const code in keys) {
+      keys[code] = false;
+    }
+  }
+
   function loadLevel(index) {
     const lvl = typeof createFreshLevel === "function" ? createFreshLevel(index) : null;
     if (!lvl) {
+      clearKeys();
       stateManager.setState(STATES.WIN);
       return;
     }
 
+    clearKeys();
     state.levelIndex = index;
     state.currentLevel = lvl;
     state.levelTime = 0;
@@ -440,12 +448,13 @@
       return;
     }
 
-    // Check exit airlock
-    if (dist(p.x, p.y, lvl.exit.x, lvl.exit.y) <= lvl.exit.r + PLAYER_RADIUS * 0.4) {
+    // Check glowing green airlock collision
+    if (dist(p.x, p.y, lvl.exit.x, lvl.exit.y) <= lvl.exit.r + PLAYER_RADIUS) {
       const filterBonus = Math.round(p.filter * 5);
       const hpBonus = Math.round(p.health * 2);
       state.score += 250 + filterBonus + hpBonus;
-      spawnBurst(lvl.exit.x, lvl.exit.y, "#5ce1e6", 22);
+      spawnBurst(lvl.exit.x, lvl.exit.y, "#38ef7d", 24);
+      clearKeys();
       if (state.levelIndex + 1 >= levels.length) {
         stateManager.setState(STATES.WIN);
       } else {
@@ -610,24 +619,39 @@
   function drawExit(lvl) {
     const ex = lvl.exit;
     const pulse = 1 + 0.08 * Math.sin(state.levelTime * 4.5);
+    const spin = state.levelTime * 1.6;
 
-    const grad = ctx.createRadialGradient(ex.x, ex.y, 4, ex.x, ex.y, ex.r * 1.5);
-    grad.addColorStop(0, "rgba(56, 239, 125, 0.52)");
+    // Outer glowing green aura
+    const grad = ctx.createRadialGradient(ex.x, ex.y, 4, ex.x, ex.y, ex.r * 1.75);
+    grad.addColorStop(0, "rgba(56, 239, 125, 0.58)");
+    grad.addColorStop(0.55, "rgba(56, 239, 125, 0.22)");
     grad.addColorStop(1, "rgba(56, 239, 125, 0)");
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(ex.x, ex.y, ex.r * 1.5, 0, Math.PI * 2);
+    ctx.arc(ex.x, ex.y, ex.r * 1.75, 0, Math.PI * 2);
     ctx.fill();
 
+    // Pulsing airlock outer ring
     ctx.strokeStyle = "#38ef7d";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(ex.x, ex.y, ex.r * pulse, 0, Math.PI * 2);
     ctx.stroke();
 
+    // Rotating airlock seal segments
+    ctx.strokeStyle = "#8effb8";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) {
+      const a = spin + (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.arc(ex.x, ex.y, ex.r * 0.84, a, a + 0.45);
+      ctx.stroke();
+    }
+
+    // Inner airlock hatch
     ctx.fillStyle = "#0e2b1b";
     ctx.beginPath();
-    ctx.arc(ex.x, ex.y, ex.r * 0.68, 0, Math.PI * 2);
+    ctx.arc(ex.x, ex.y, ex.r * 0.66, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#a3ffca";
@@ -1097,8 +1121,8 @@
           y: CANVAS_HEIGHT / 2 + 54,
           w: 195,
           h: 42,
-          label: "NEXT SECTOR",
-          accent: "#5ce1e6",
+          label: "NEXT LEVEL",
+          accent: "#38ef7d",
           onClick: nextLevel
         }),
         createButton({
