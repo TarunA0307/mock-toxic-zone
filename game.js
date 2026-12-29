@@ -8,6 +8,7 @@
   const PLAYER_SPEED = 200;
   const CAREFUL_WALK_MULTIPLIER = 0.5;
   const FILTER_DRAIN_PER_SEC = 12;
+  const EXPOSURE_COUNTDOWN_MAX = 3;
   const MAX_HEALTH = 100;
 
   const canvas = document.getElementById("gameCanvas");
@@ -49,7 +50,9 @@
       careful: false,
       inSafePocket: false,
       inToxicZone: false,
-      exposure: 0
+      exposure: 0,
+      exposureActive: false,
+      exposureTimer: EXPOSURE_COUNTDOWN_MAX
     },
     canisters: [],
     particles: [],
@@ -212,6 +215,8 @@
     state.player.inSafePocket = false;
     state.player.inToxicZone = false;
     state.player.exposure = 0;
+    state.player.exposureActive = false;
+    state.player.exposureTimer = EXPOSURE_COUNTDOWN_MAX;
 
     state.canisters = lvl.canisters;
 
@@ -463,11 +468,24 @@
       p.exposure = FILTER_DRAIN_PER_SEC;
       if (p.filter > 0) {
         p.filter = Math.max(0, p.filter - FILTER_DRAIN_PER_SEC * dt);
+        p.exposureActive = false;
+        p.exposureTimer = EXPOSURE_COUNTDOWN_MAX;
       } else {
-        p.health = Math.max(0, p.health - 18 * dt);
+        // Filter is 0 inside a toxic area: 3-second exposure countdown
+        p.exposureActive = true;
+        p.exposureTimer = Math.max(0, p.exposureTimer - dt);
+        if (p.exposureTimer <= 0) {
+          clearKeys();
+          spawnBurst(p.x, p.y, "#ff5566", 24);
+          state.gameOverReason = "Filter exhausted";
+          stateManager.setState(STATES.GAME_OVER);
+          return;
+        }
       }
     } else {
       p.exposure = 0;
+      p.exposureActive = false;
+      p.exposureTimer = EXPOSURE_COUNTDOWN_MAX;
     }
 
     // Collect canisters
@@ -879,6 +897,43 @@
       ctx.fillRect(0, HUD_HEIGHT, CANVAS_WIDTH, CANVAS_HEIGHT - HUD_HEIGHT);
     }
 
+    // Flashing red warning when filter reaches 0 inside a toxic area
+    if (p.exposureActive) {
+      const flash = 0.5 + 0.5 * Math.sin(state.levelTime * 14);
+      const alpha = 0.18 + 0.28 * flash;
+
+      const grad = ctx.createRadialGradient(
+        CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, CANVAS_HEIGHT * 0.24,
+        CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, CANVAS_WIDTH * 0.62
+      );
+      grad.addColorStop(0, "rgba(255, 35, 55, 0)");
+      grad.addColorStop(1, "rgba(255, 35, 55, " + alpha + ")");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, HUD_HEIGHT, CANVAS_WIDTH, CANVAS_HEIGHT - HUD_HEIGHT);
+
+      // Flashing red warning banner
+      ctx.save();
+      ctx.fillStyle = flash > 0.35 ? "rgba(180, 20, 35, 0.9)" : "rgba(110, 15, 25, 0.75)";
+      ctx.strokeStyle = "#ff5566";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(CANVAS_WIDTH / 2 - 175, HUD_HEIGHT + 12, 350, 30, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 14px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        "WARNING: FILTER 0% — EXPOSURE " + p.exposureTimer.toFixed(1) + "s",
+        CANVAS_WIDTH / 2,
+        HUD_HEIGHT + 27
+      );
+      ctx.restore();
+      return;
+    }
+
     if (p.filter > 20 && p.health > 40) return;
 
     const severity = p.filter <= 0 ? 0.36 : 0.16;
@@ -1283,7 +1338,7 @@
           y: CANVAS_HEIGHT / 2 + 54,
           w: 195,
           h: 42,
-          label: "RETRY SECTOR",
+          label: "RETRY LEVEL",
           accent: "#ff5566",
           onClick: retryLevel
         }),
@@ -1306,9 +1361,9 @@
         const lvl = state.currentLevel;
         drawWorld(lvl);
         drawModalPanel(
-          "RESPIRATOR FAILURE",
-          state.gameOverReason || ("Toxic exposure overwhelmed your suit in Sector " + (state.levelIndex + 1) + "."),
-          "Collect canisters or use cyan O2 vents to survive.",
+          "GAME OVER",
+          state.gameOverReason || "Filter exhausted",
+          "Leave toxic areas before the 3s exposure countdown hits zero.",
           "#ff5566",
           560,
           260
